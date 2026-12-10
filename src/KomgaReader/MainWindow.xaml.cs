@@ -67,7 +67,7 @@ public partial class MainWindow : Window
             s.IsPasswordAutosaveEnabled = false;
             s.IsGeneralAutofillEnabled = false;
 
-            _router = new RequestRouter(() => _connection, _thumbs);
+            _router = new RequestRouter(() => _connection, _thumbs, CurrentKomf);
             _router.Attach(_core, env);
 
             _core.WebMessageReceived += OnWebMessage;
@@ -232,6 +232,14 @@ public partial class MainWindow : Window
                 _settings.Save();
                 return StateNode();
 
+            case "setKomfUrl":
+            {
+                var profile = _connection?.Profile ?? throw new ConnectException("Non connesso a nessun server.");
+                profile.KomfUrl = KomfClient.NormalizeUrl(Str(a, "url"));
+                _settings.Save();
+                return StateNode();
+            }
+
             case "saveUi":
                 _settings.Data.Ui = a["ui"]?.DeepClone() as JsonObject;
                 _settings.Save();
@@ -369,6 +377,12 @@ public partial class MainWindow : Window
         Log.Info("Connesso a " + conn.BaseUrl);
     }
 
+    private KomfTarget? CurrentKomf()
+    {
+        var profile = _connection?.Profile;
+        return string.IsNullOrEmpty(profile?.KomfUrl) ? null : new KomfTarget(profile.KomfUrl, profile.Insecure);
+    }
+
     private void Disconnect()
     {
         _connection?.Dispose();
@@ -390,6 +404,7 @@ public partial class MainWindow : Window
                 ["username"] = p.Username,
                 ["insecure"] = p.Insecure,
                 ["hasSecret"] = !string.IsNullOrEmpty(p.Secret),
+                ["komfUrl"] = p.KomfUrl,
             });
         }
         return new JsonObject
@@ -399,6 +414,7 @@ public partial class MainWindow : Window
             ["activeProfileId"] = _settings.Data.ActiveProfileId,
             ["connected"] = _connection is not null,
             ["serverUrl"] = _connection?.BaseUrl,
+            ["komfUrl"] = _connection?.Profile.KomfUrl,
             ["user"] = _connection?.User?.DeepClone(),
             ["ui"] = _settings.Data.Ui?.DeepClone(),
             ["fullscreen"] = _fullscreen,

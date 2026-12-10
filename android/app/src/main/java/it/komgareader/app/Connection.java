@@ -164,7 +164,7 @@ final class Connection {
 
     private static SSLSocketFactory trustAll;
 
-    private static synchronized SSLSocketFactory trustAllFactory() throws IOException {
+    static synchronized SSLSocketFactory trustAllFactory() throws IOException {
         if (trustAll == null) {
             try {
                 TrustManager[] tm = {new X509TrustManager() {

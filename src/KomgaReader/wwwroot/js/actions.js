@@ -1,6 +1,7 @@
 // Azioni comuni su libri e serie (menu contestuali, segna come letto, lettura rapida).
 import { api } from './api.js';
 import { call } from './host.js';
+import { komfEnabled, openIdentifyDialog, autoIdentifySeries, resetSeriesMetadata } from './komf.js';
 import {
   openMenu, toast, toastError, confirmDialog, downloadBook, downloadSeries, seriesTitle, bookTitle, objCache,
 } from './ui.js';
@@ -101,6 +102,13 @@ export function openSeriesMenu(anchor, s) {
     ...(anyRead ? [{ icon: 'eyeOff', label: 'Segna serie come non letta', onClick: () => markSeries(s, false) }] : []),
     '-',
     { icon: 'download', label: 'Scarica serie (.zip)', onClick: () => downloadSeries(s) },
+    ...(komfEnabled() ? [
+      '-',
+      { title: 'Metadati · Komf' },
+      { icon: 'search', label: 'Identifica…', onClick: () => openIdentifyDialog(s) },
+      { icon: 'wand', label: 'Identificazione automatica', onClick: () => autoIdentifySeries(s) },
+      { icon: 'undo', label: 'Reimposta metadati…', danger: true, onClick: () => resetSeriesMetadata(s) },
+    ] : []),
   ]);
 }
 

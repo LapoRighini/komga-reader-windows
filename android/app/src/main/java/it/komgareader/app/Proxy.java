@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
 
 /**
  * Risponde alle richieste della pagina: i file dell'interfaccia vengono dagli asset dell'app,
- * le chiamate /api/* sono inoltrate al server Komga con le credenziali (la pagina non le vede mai).
+ * le chiamate /api/* sono inoltrate al server Komga con le credenziali (la pagina non le vede mai),
+ * quelle /komf/api/* a Komf (metadati automatici), all'indirizzo salvato per il server attivo.
  * Le copertine sono conservate in una cache su disco.
  */
 final class Proxy {
@@ -55,6 +56,7 @@ final class Proxy {
         if (path == null || path.isEmpty()) path = "/";
         try {
             if (path.startsWith("/api/")) return api(req, u, path);
+            if (path.startsWith("/komf/")) return komf(req, u);
             return asset(path);
         } catch (Exception e) {
             Log.w(MainActivity.TAG, "Errore nella richiesta " + path, e);
@@ -149,6 +151,42 @@ final class Proxy {
             in = new ByteArrayInputStream(bytes);
         }
 
+        String reason = h.getResponseMessage();
+        if (reason == null || reason.trim().isEmpty()) reason = status < 400 ? "OK" : "Error";
+        return new WebResourceResponse(Util.mimeOf(contentType), Util.charsetOf(contentType), status, reason, headers, in);
+    }
+
+    // ------------------------------------------------------------------ Komf
+
+    private WebResourceResponse komf(WebResourceRequest req, Uri u) throws IOException {
+        Komf.Target t = app.komfTarget();
+        if (t == null) return json(404, "Not Found", MainActivity.KOMF_NOT_CONFIGURED);
+        String rest = u.getEncodedPath().substring("/komf".length()) + (u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "");
+        if (!rest.startsWith("/api/")) return json(404, "Not Found", "{}");
+        String method = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase(Locale.ROOT);
+        HttpURLConnection h = Komf.open(t, method, rest);
+        Map<String, String> reqHeaders = req.getRequestHeaders();
+        if (reqHeaders != null) {
+            for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
+                if ("Accept".equalsIgnoreCase(e.getKey())) h.setRequestProperty("Accept", e.getValue());
+            }
+        }
+        int status;
+        try {
+            status = h.getResponseCode();
+        } catch (IOException e) {
+            return json(503, "Service Unavailable", "{\"error\":\"unreachable\",\"message\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}");
+        }
+        InputStream in = status >= 400 ? h.getErrorStream() : h.getInputStream();
+        if (in == null) in = new ByteArrayInputStream(new byte[0]);
+        if (status >= 300 && status < 400) {
+            in.close();
+            return json(502, "Bad Gateway", "{\"message\":\"Komf ha risposto con un reindirizzamento (" + status + ").\"}");
+        }
+        String contentType = h.getContentType();
+        boolean image = (contentType != null && contentType.startsWith("image/")) || rest.contains("/series-cover");
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", image ? "private, max-age=3600" : "no-store");
         String reason = h.getResponseMessage();
         if (reason == null || reason.trim().isEmpty()) reason = status < 400 ? "OK" : "Error";
         return new WebResourceResponse(Util.mimeOf(contentType), Util.charsetOf(contentType), status, reason, headers, in);

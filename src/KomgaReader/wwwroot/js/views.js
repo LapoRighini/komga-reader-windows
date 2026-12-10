@@ -8,6 +8,7 @@ import {
   infiniteList, downloadBook, downloadSeries, confirmDialog, objCache, openReorderLibraries,
 } from './ui.js';
 import { readBook, readSeries, markBook, markSeries, pickBookToRead, openBookMenu, openSeriesMenu, go } from './actions.js';
+import { komfSettingsCard, bindKomfSettings } from './komf.js';
 
 const PAGE_SIZE = 60;
 const main = () => document.getElementById('main');
@@ -575,6 +576,8 @@ export async function settingsView(el, params, ctx) {
       ${row('Ordine e gruppo «Di più»', `${unpinnedLibraries().length ? `${plural(unpinnedLibraries().length, 'libreria sbloccata', 'librerie sbloccate')} in «Di più». ` : ''}${state.librarySettingsOnServer ? 'Salvato sul server: è lo stesso ordine dell\'interfaccia web di Komga.' : 'Salvato solo su questo dispositivo (il server non supporta le impostazioni dei client).'}`, `<button class="btn sm" id="reorder-libs">${icon('sort')}Riordina…</button>`)}
     </div>
 
+    ${komfSettingsCard()}
+
     <div class="set-card">
       <h3>${icon('database')}Cache</h3>
       ${row('Copertine salvate sul disco', 'Rendono istantanee le griglie anche con connessioni lente', `<span class="chip" id="cache-size">…</span><button class="btn sm" id="clear-cache">${icon('trash')}Svuota</button>`)}
@@ -650,6 +653,7 @@ export async function settingsView(el, params, ctx) {
     state.host = await call('deleteProfile', { id: b.dataset.del });
     ctx.rerender();
   }));
+  bindKomfSettings(el, ctx);
   const sizeEl = el.querySelector('#cache-size');
   call('cacheInfo').then((r) => { sizeEl.textContent = fmtBytes(r?.bytes || 0); }).catch(() => { sizeEl.textContent = '—'; });
   el.querySelector('#clear-cache').addEventListener('click', async () => {

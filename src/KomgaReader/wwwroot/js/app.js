@@ -9,6 +9,7 @@ import {
   searchView, settingsView, renderLogin,
 } from './views.js';
 import { Reader } from './reader.js';
+import { komfEnabled, autoIdentifyLibrary, resetLibraryMetadata } from './komf.js';
 
 const $ = (id) => document.getElementById(id);
 const mainEl = () => $('main');
@@ -159,6 +160,12 @@ function libraryMenuItems(id) {
       ? { icon: 'eyeOff', label: 'Sblocca (sposta in «Di più»)', onClick: () => pinLibrary(id, false) }
       : { icon: 'eye', label: 'Blocca (riporta tra le librerie)', onClick: () => pinLibrary(id, true) },
     ...(state.isAdmin ? [{ icon: 'refresh', label: 'Scansiona i file della libreria', onClick: () => scanLibraries([id]) }] : []),
+    ...(komfEnabled() && lib ? [
+      '-',
+      { title: 'Metadati · Komf' },
+      { icon: 'wand', label: 'Identifica tutta la libreria…', onClick: () => autoIdentifyLibrary(lib) },
+      { icon: 'undo', label: 'Reimposta metadati della libreria…', danger: true, onClick: () => resetLibraryMetadata(lib) },
+    ] : []),
     '-',
     { icon: 'sort', label: 'Riordina le librerie…', onClick: openReorderLibraries },
   ];

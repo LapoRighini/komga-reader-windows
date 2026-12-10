@@ -78,6 +78,7 @@ function shimStateNode() {
   return {
     version: 'dev', profiles: s.profiles, activeProfileId: s.activeProfileId || null, connected: shimConnected,
     serverUrl: location.origin, user: shimUser, ui: s.ui, fullscreen: !!document.fullscreenElement, dev: true,
+    komfUrl: (shimConnected && s.profiles.find((p) => p.id === s.activeProfileId)?.komfUrl) || null,
   };
 }
 
@@ -115,6 +116,16 @@ async function shim(method, args) {
     case 'saveUi':
       s.ui = args.ui; shimSave(s);
       return null;
+    case 'setKomfUrl': {
+      // Nel browser il server di prova risponde anche alle richieste /komf/…
+      const p = s.profiles.find((x) => x.id === s.activeProfileId);
+      if (!p) throw new Error('Non connesso a nessun server.');
+      let u = String(args.url || '').trim().replace(/\/+$/, '');
+      if (u && !/^https?:\/\//i.test(u)) u = `http://${u}`;
+      p.komfUrl = u || null;
+      shimSave(s);
+      return shimStateNode();
+    }
     case 'setFullscreen': {
       const want = args.value ?? !document.fullscreenElement;
       try {

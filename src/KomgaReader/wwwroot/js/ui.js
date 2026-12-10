@@ -121,6 +121,9 @@ const ICONS = {
   image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M21 15l-5-5L5 21',
   type: 'M4 7V4h16v3 M9 20h6 M12 4v16',
   bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
+  wand: 'M15 4V2 M15 16v-2 M8 9h2 M20 9h2 M17.8 11.8 19 13 M15 9h.01 M17.8 6.2 19 5 M3 21l9-9 M12.2 6.2 11 5',
+  undo: 'M3 7v6h6 M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13',
+  activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   incognito: 'M3 11h18 M5 11l2-6h10l2 6 M7.5 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16.5 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M10.5 16h3',
 };
 
@@ -248,7 +251,7 @@ export function toast({ type = 'info', title, sub = '', iconName, action, timeou
   el.className = `toast ${type}`;
   const ico = iconName || (type === 'ok' ? 'check' : type === 'error' ? 'alert' : 'info');
   const render = () => {
-    el.innerHTML = `${icon(ico)}<div class="grow"><div class="t-title">${esc(title)}</div>${sub ? `<div class="t-sub">${esc(sub)}</div>` : ''}${progress !== undefined ? `<div class="bar"><i style="width:${progress == null ? 100 : Math.round(progress * 100)}%"></i></div>` : ''}</div>${action ? `<button class="btn sm">${esc(action.label)}</button>` : ''}<button class="icon-btn sm" data-close>${icon('close')}</button>`;
+    el.innerHTML = `${ico === 'spinner' ? '<span class="spinner"></span>' : icon(ico)}<div class="grow"><div class="t-title">${esc(title)}</div>${sub ? `<div class="t-sub">${esc(sub)}</div>` : ''}${progress !== undefined ? `<div class="bar"><i style="width:${progress == null ? 100 : Math.round(progress * 100)}%"></i></div>` : ''}</div>${action ? `<button class="btn sm">${esc(action.label)}</button>` : ''}<button class="icon-btn sm" data-close>${icon('close')}</button>`;
     el.querySelector('.btn')?.addEventListener('click', () => { action.fn(); close(); });
     el.querySelector('[data-close]').addEventListener('click', close);
   };

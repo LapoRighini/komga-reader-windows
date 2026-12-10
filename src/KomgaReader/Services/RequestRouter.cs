@@ -10,6 +10,7 @@ namespace KomgaReader.Services;
 /// Risponde alle richieste della WebView sull'origine virtuale https://reader.invalid:
 /// i file dell'interfaccia vengono serviti dalle risorse incorporate, mentre /api/* viene
 /// inoltrato al server Komga con l'autenticazione (niente CORS, credenziali mai esposte al JS).
+/// /komf/api/* va invece a Komf (metadati automatici), all'indirizzo salvato per il server attivo.
 /// </summary>
 public sealed partial class RequestRouter
 {
@@ -27,13 +28,15 @@ public sealed partial class RequestRouter
     };
 
     private readonly Func<KomgaConnection?> _connection;
+    private readonly Func<KomfTarget?> _komf;
     private readonly ThumbnailCache _thumbs;
     private readonly StaticFiles _static = new();
     private CoreWebView2Environment? _env;
 
-    public RequestRouter(Func<KomgaConnection?> connection, ThumbnailCache thumbs)
+    public RequestRouter(Func<KomgaConnection?> connection, ThumbnailCache thumbs, Func<KomfTarget?> komf)
     {
         _connection = connection;
+        _komf = komf;
         _thumbs = thumbs;
     }
 
@@ -53,6 +56,10 @@ public sealed partial class RequestRouter
             if (uri.AbsolutePath.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
                 e.Response = await ProxyAsync(e.Request, uri);
+            }
+            else if (uri.AbsolutePath.StartsWith("/komf/", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Response = await ProxyKomfAsync(e.Request, uri);
             }
             else
             {
@@ -160,6 +167,62 @@ public sealed partial class RequestRouter
             var status = (int)resp.StatusCode;
             return _env!.CreateWebResourceResponse(new MemoryStream(data), status,
                 string.IsNullOrEmpty(resp.ReasonPhrase) ? status.ToString() : resp.ReasonPhrase, headers.ToString());
+        }
+    }
+
+    private async Task<CoreWebView2WebResourceResponse> ProxyKomfAsync(CoreWebView2WebResourceRequest request, Uri uri)
+    {
+        var target = _komf();
+        if (target is null)
+        {
+            return Json(404, "Not Found", "{\"error\":\"komf_not_configured\",\"message\":\"Komf non è configurato per questo server.\"}");
+        }
+        var rest = uri.PathAndQuery["/komf".Length..];
+        if (!rest.StartsWith("/api/", StringComparison.Ordinal)) return Json(404, "Not Found", "{}");
+
+        var method = request.Method.ToUpperInvariant();
+        byte[]? body = null;
+        if (method is not ("GET" or "HEAD") && request.Content is not null)
+        {
+            using var ms = new MemoryStream();
+            request.Content.CopyTo(ms);
+            body = ms.ToArray();
+        }
+        string? contentType = null, accept = null;
+        foreach (var header in request.Headers)
+        {
+            if (header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) contentType = header.Value;
+            else if (header.Key.Equals("Accept", StringComparison.OrdinalIgnoreCase)) accept = header.Value;
+        }
+
+        using var msg = new HttpRequestMessage(new HttpMethod(method), target.Value.BaseUrl + rest);
+        if (accept is not null) msg.Headers.TryAddWithoutValidation("Accept", accept);
+        if (body is not null)
+        {
+            msg.Content = new ByteArrayContent(body);
+            if (contentType is not null) msg.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await KomfClient.For(target.Value.Insecure).SendAsync(msg, HttpCompletionOption.ResponseHeadersRead);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return Json(503, "Service Unavailable",
+                $"{{\"error\":\"unreachable\",\"message\":{System.Text.Json.JsonSerializer.Serialize(ex.Message)}}}");
+        }
+
+        using (resp)
+        {
+            var data = await resp.Content.ReadAsByteArrayAsync();
+            var type = resp.Content.Headers.ContentType?.ToString();
+            var isImage = type?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true || rest.Contains("/series-cover");
+            var headers = $"Content-Type: {(string.IsNullOrEmpty(type) ? "application/octet-stream" : type)}\r\nCache-Control: {(isImage ? "private, max-age=3600" : "no-store")}";
+            var status = (int)resp.StatusCode;
+            return _env!.CreateWebResourceResponse(new MemoryStream(data), status,
+                string.IsNullOrEmpty(resp.ReasonPhrase) ? status.ToString() : resp.ReasonPhrase, headers);
         }
     }
 

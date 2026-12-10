@@ -5,12 +5,18 @@ Implementa la parte dell'API REST di Komga usata dall'app, con dati inventati e
 immagini SVG generate al volo. Nessuna dipendenza esterna.
 
 Uso:
-    python mock_komga.py [--port 25699] [--ui ../../src/KomgaReader/wwwroot] [--require-auth]
+    python mock_komga.py [--port 25699] [--ui ../../src/KomgaReader/wwwroot] [--require-auth] [--komf-port 25701]
+
+Fa anche da Komf finto (API /api/komga/metadata/…, /api/jobs…): sulla stessa porta (e sotto /komf/…
+per i test nel browser) oppure, con --komf-port, su una porta separata come un vero Komf.
+Ricerca: qualsiasi titolo dà 6 risultati, "zzz" nessuno. Identificazione automatica: "Il Cartografo" non viene
+trovato, "Ombre su Venezia" fallisce con un errore del sito.
 
 Credenziali (con --require-auth): demo@komga.local / demo  oppure  API key "demo-key".
 """
 import argparse
 import base64
+import copy
 import hashlib
 import io
 import json
@@ -19,6 +25,8 @@ import os
 import random
 import re
 import threading
+import time
+import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -346,11 +354,80 @@ def manifest(book, base):
     return {"metadata": {"title": book["metadata"]["title"], "identifier": book["id"]}, "links": [], "readingOrder": order, "resources": [], "toc": toc}
 
 
+# ----------------------------------------------------------------------------- Komf finto
+KOMF_PROVIDERS = {"MANGA_UPDATES": "MangaUpdates", "ANILIST": "AniList", "MANGADEX": "MangaDex"}
+KOMF_JOBS = {}       # id -> operazione
+KOMF_RESULTS = {}    # id risultato -> titolo (per le copertine)
+KOMF_DELAY = 2.0     # durata simulata di un'operazione, in secondi
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def komf_job(sid, kind, provider=None, provider_id=None):
+    jid = str(uuid.uuid4())
+    KOMF_JOBS[jid] = {"id": jid, "seriesId": sid, "status": "RUNNING", "message": None, "startedAt": now_iso(), "finishedAt": None,
+                      "_done": time.time() + KOMF_DELAY, "_ended": None, "_kind": kind, "_provider": provider, "_pid": provider_id, "_events": []}
+    return KOMF_JOBS[jid]
+
+
+def komf_apply(s, provider, pid):
+    s.setdefault("_orig", {"metadata": copy.deepcopy(s["metadata"]), "hue": s["_hue"]})
+    name = KOMF_PROVIDERS.get(provider, provider)
+    m = s["metadata"]
+    base = s["_orig"]["metadata"]["summary"] or "Una serie senza trama."
+    m["summary"] = f"[{name} #{pid}] {base}"
+    m["genres"] = sorted(set(s["_orig"]["metadata"]["genres"]) | {"Importato da Komf"})
+    m["links"] = [{"label": name, "url": f"https://example.com/{provider.lower()}/{pid}"}]
+    s["_hue"] = (s["_orig"]["hue"] + 150) % 360
+    s["lastModified"] = iso(datetime.now(timezone.utc))
+
+
+def komf_reset(s):
+    if "_orig" in s:
+        s["metadata"] = copy.deepcopy(s["_orig"]["metadata"])
+        s["_hue"] = s["_orig"]["hue"]
+    s["lastModified"] = iso(datetime.now(timezone.utc))
+
+
+def komf_tick(job):
+    """Conclude l'operazione quando è passato il tempo simulato (chiamare con LOCK)."""
+    if job["status"] != "RUNNING" or time.time() < job["_done"]:
+        return
+    s = SERIES_BY_ID.get(job["seriesId"])
+    ev = job["_events"]
+    provider = job["_provider"] or "MANGA_UPDATES"
+    title = s["metadata"]["title"] if s else ""
+    if job["_kind"] == "match" and "Ombre" in title:
+        msg = "ResponseException: status code 429 Too Many Requests"
+        ev.append(("ProviderErrorEvent", {"provider": provider, "message": msg}))
+        job.update(status="FAILED", message=f"{provider}\n{msg}")
+    elif job["_kind"] == "match" and "Cartografo" in title:
+        job.update(status="COMPLETED")   # nessuna corrispondenza: finisce senza ProviderCompletedEvent
+    else:
+        books = [b for b in BOOKS if b["seriesId"] == job["seriesId"]]
+        ev.append(("ProviderSeriesEvent", {"provider": provider}))
+        ev.append(("ProviderBookEvent", {"provider": provider, "totalBooks": len(books), "bookProgress": len(books)}))
+        ev.append(("ProviderCompletedEvent", {"provider": provider}))
+        ev.append(("PostProcessingStartEvent", {}))
+        komf_apply(s, provider, job["_pid"] or str(h(title) % 100000))
+        job.update(status="COMPLETED")
+    job["finishedAt"] = now_iso()
+    job["_ended"] = time.time()
+    print(f"  komf: operazione {job['_kind']} su {job['seriesId']} -> {job['status']}", flush=True)
+
+
+def is_komf_path(path):
+    return path.startswith("/api/komga/") or path == "/api/jobs" or path.startswith("/api/jobs/")
+
+
 # ----------------------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "MockKomga/1.0"
     ui_dir = None
     require_auth = False
+    komf_only = False
 
     def log_message(self, fmt, *args):
         pass
@@ -401,6 +478,15 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = unquote(url.path)
         q = parse_qs(url.query)
+        if path.startswith("/komf/api/"):   # test nel browser: /komf/… come il proxy dell'app
+            path = path[len("/komf"):]
+        if is_komf_path(path):
+            try:
+                return self.komf(method, path, q)
+            except Exception as e:
+                return self.send(500, {"message": f"{type(e).__name__} :{e}"})
+        if self.komf_only:
+            return self.send(404, b"", "text/plain")
         if not path.startswith("/api/"):
             return self.static(path)
         if not self.authorized():
@@ -593,6 +679,84 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"error": "Not Found"})
         raise KeyError(path)
 
+    # -- Komf (nessuna autenticazione, come il vero Komf)
+    def komf(self, method, path, q):
+        m = lambda rx: re.fullmatch(rx, path)
+        one = lambda k: (q.get(k) or [None])[0]
+        if path == "/api/komga/media-server/connected":
+            return self.send(200, {"success": True, "httpStatusCode": 200, "errorMessage": None})
+        if path == "/api/komga/media-server/libraries":
+            return self.send(200, [{"id": l["id"], "name": l["name"], "roots": [f"/data/{l['id']}"]} for l in LIBRARIES])
+        if path == "/api/komga/metadata/providers":
+            return self.send(200, list(KOMF_PROVIDERS))
+        if path == "/api/komga/metadata/search":
+            name = (one("name") or "").strip()
+            if not name:
+                return self.send(400, b"")
+            time.sleep(0.8)
+            if name.lower() == "zzz":
+                return self.send(200, [])
+            out = []
+            for prov, suffix in [("MANGA_UPDATES", ""), ("ANILIST", ""), ("MANGADEX", ""), ("MANGA_UPDATES", " (Light Novel)"), ("ANILIST", ": Gaiden"), ("MANGADEX", " - Edizione Deluxe")]:
+                rid = str(h(prov + name + suffix) % 100000)
+                KOMF_RESULTS[rid] = name + suffix
+                out.append({"url": f"https://example.com/{prov.lower()}/{rid}", "imageUrl": None, "title": name + suffix, "provider": prov, "resultId": rid})
+            print(f"  komf: ricerca {name!r} -> {len(out)} risultati", flush=True)
+            return self.send(200, out)
+        if path == "/api/komga/metadata/series-cover":
+            rid = one("providerSeriesId") or ""
+            title = KOMF_RESULTS.get(rid, "Copertina")
+            return self.svg(cover_svg(title, KOMF_PROVIDERS.get(one("provider"), "Komf"), h(rid) % 360, 300, 450))
+        with LOCK:
+            for j in KOMF_JOBS.values():
+                komf_tick(j)
+            if path == "/api/komga/metadata/identify" and method == "POST":
+                b = self.body_json()
+                job = komf_job(b["seriesId"], "identify", b["provider"], b["providerSeriesId"])
+                print(f"  komf: identifica {b['seriesId']} con {b['provider']} {b['providerSeriesId']}", flush=True)
+                return self.send(200, {"jobId": job["id"]})
+            if (r := m(r"/api/komga/metadata/match/library/([^/]+)/series/([^/]+)")) and method == "POST":
+                return self.send(200, {"jobId": komf_job(r[2], "match")["id"]})
+            if (r := m(r"/api/komga/metadata/match/library/([^/]+)")) and method == "POST":
+                for s in SERIES:
+                    if s["libraryId"] == r[1]:
+                        komf_job(s["id"], "match")
+                print(f"  komf: identificazione automatica della libreria {r[1]}", flush=True)
+                return self.send(202, b"")
+            if (r := m(r"/api/komga/metadata/reset/library/([^/]+)/series/([^/]+)")) and method == "POST":
+                komf_reset(SERIES_BY_ID[r[2]])
+                print(f"  komf: reimposta {r[2]} (removeComicInfo={one('removeComicInfo')})", flush=True)
+                return self.send(204)
+            if (r := m(r"/api/komga/metadata/reset/library/([^/]+)")) and method == "POST":
+                for s in SERIES:
+                    if s["libraryId"] == r[1]:
+                        komf_reset(s)
+                print(f"  komf: reimposta la libreria {r[1]} (removeComicInfo={one('removeComicInfo')})", flush=True)
+                return self.send(204)
+            if path == "/api/jobs":
+                size = int(one("pageSize") or 1000)
+                page = int(one("page") or 1)
+                jobs = sorted(KOMF_JOBS.values(), key=lambda j: j["startedAt"], reverse=True)
+                pub = [public(j) for j in jobs[(page - 1) * size: page * size]]
+                return self.send(200, {"content": pub, "totalPages": max(1, math.ceil(len(jobs) / size)), "currentPage": page})
+            if r := m(r"/api/jobs/([^/]+)"):
+                job = KOMF_JOBS.get(r[1])
+                return self.send(200, public(job)) if job else self.send(404, b"")
+        if r := m(r"/api/jobs/([^/]+)/events"):
+            # Come Komf: il flusso resta aperto finché l'operazione non finisce, poi si chiude.
+            job = KOMF_JOBS.get(r[1])
+            if not job or (job["_ended"] and time.time() - job["_ended"] > 1):
+                return self.send(200, "event: EventStreamNotFoundEvent\ndata: \n\n", "text/event-stream")
+            while True:
+                with LOCK:
+                    komf_tick(job)
+                    if job["status"] != "RUNNING":
+                        break
+                time.sleep(0.2)
+            text = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in job["_events"])
+            return self.send(200, text, "text/event-stream")
+        return self.send(404, b"")
+
     def zip_file(self, name):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
@@ -605,9 +769,15 @@ def main():
     ap.add_argument("--port", type=int, default=25699)
     ap.add_argument("--ui", default=None, help="cartella wwwroot da servire (test nel browser)")
     ap.add_argument("--require-auth", action="store_true")
+    ap.add_argument("--komf-port", type=int, default=0, help="porta di un Komf finto separato (0 = nessuno)")
     a = ap.parse_args()
     Handler.ui_dir = os.path.abspath(a.ui) if a.ui else None
     Handler.require_auth = a.require_auth
+    if a.komf_port:
+        komf_handler = type("KomfHandler", (Handler,), {"komf_only": True, "server_version": "MockKomf/1.0"})
+        komf_srv = ThreadingHTTPServer(("127.0.0.1", a.komf_port), komf_handler)
+        threading.Thread(target=komf_srv.serve_forever, daemon=True).start()
+        print(f"Komf finto in ascolto su http://127.0.0.1:{a.komf_port}", flush=True)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     print(f"MockKomga in ascolto su http://127.0.0.1:{a.port}  (auth: {'sì' if a.require_auth else 'no'}, ui: {Handler.ui_dir})", flush=True)
     srv.serve_forever()

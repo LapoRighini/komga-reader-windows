@@ -516,6 +516,59 @@ a.chip:hover, button.chip:hover { background: rgba(255,255,255,.1); color: var(-
 .toast .bar { margin-top: 8px; height: 4px; }
 .toast .bar i { transition: width .25s; box-shadow: none; }
 
+/* ------------------------------------------------------------------ Komf */
+.toast > .spinner { flex: none; margin: 1px 2px; color: var(--accent); }
+.modal.komf-modal { width: min(780px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.komf-head { display: flex; align-items: center; gap: 6px; }
+.komf-head h3 { flex: 1; margin: 0; }
+.komf-modal > p { margin: 6px 0 16px; font-size: 13.5px; }
+.komf-search { display: flex; gap: 10px; margin-bottom: 12px; }
+.komf-search .input { flex: 1; min-width: 0; }
+.komf-providers { margin-bottom: 12px; flex-wrap: wrap; }
+.komf-providers .chip { height: 30px; padding: 0 12px; }
+.komf-results {
+  flex: 1; min-height: 200px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 12px; align-content: start; padding: 4px; margin: 0 -4px;
+}
+.komf-results > .empty, .komf-results > .loader, .komf-results > .form-error { grid-column: 1 / -1; }
+.komf-results > .empty { padding: 40px 10px; }
+.komf-result {
+  position: relative; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  padding: 8px; cursor: pointer; outline: none; transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.komf-result:hover, .komf-result:focus-visible { border-color: var(--accent-line); background: rgba(255,255,255,.06); }
+.komf-result.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+.k-cover { position: relative; aspect-ratio: 2/3; border-radius: 9px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); margin-bottom: 8px; }
+.k-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.k-cover img.broken { display: none; }
+.komf-result b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.3; }
+.komf-result .chip { align-self: flex-start; margin-top: auto; height: 22px; padding: 0 8px; font-size: 11px; transform: translateY(6px); margin-bottom: 6px; }
+.komf-result .k-open { position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); color: #fff; }
+.komf-modal .modal-actions { margin-top: 14px; align-items: center; }
+.komf-modal .modal-actions .hint { flex: 1; min-width: 0; color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.komf-note { font-size: 12.5px; color: var(--text-3) !important; margin: 4px 0 18px 30px !important; }
+.komf-url-row { display: flex; gap: 10px; padding: 0 0 16px; }
+.komf-url-row .input { flex: 1; min-width: 0; height: 40px; }
+.komf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.komf-status { display: flex !important; align-items: center; gap: 8px; margin-top: 3px; }
+.komf-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.komf-status.ok { color: #6ee7b7 !important; }
+.komf-status.ok .dot { background: #34d399; box-shadow: 0 0 8px #34d399; }
+.komf-status.err { color: #fca5a5 !important; }
+.komf-status.err .dot { background: var(--danger); }
+.set-row .label b.inline { display: inline; }
+.komf-jobs { display: grid; gap: 6px; overflow: auto; min-height: 120px; align-content: start; }
+.komf-job { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid var(--line); }
+.komf-job > .icon, .komf-job > .spinner { flex: none; }
+.komf-job.ok > .icon { color: #34d399; }
+.komf-job.err > .icon { color: var(--danger); }
+.komf-job.run > .spinner { color: var(--accent); }
+.komf-job .grow { flex: 1; min-width: 0; }
+.komf-job a, .komf-job b { display: block; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.komf-job a:hover { color: var(--accent); }
+.komf-job small { display: block; color: var(--text-3); font-size: 12px; }
+.komf-job small.msg { color: #fca5a5; white-space: pre-line; margin-top: 2px; }
+
 /* Responsive */
 @media (max-width: 1100px) {
   :root { --sidebar-w: 216px; }
@@ -592,5 +645,10 @@ a.chip:hover, button.chip:hover { background: rgba(255,255,255,.1); color: var(-
   .toasts { left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-items: stretch; }
   .toast { max-width: none; }
   .login-form { padding: 26px 20px; }
+  .komf-results { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; min-height: 160px; }
+  .komf-search .btn span { display: none; }
+  .komf-url-row { flex-wrap: wrap; }
+  .komf-url-row .input { flex-basis: 100%; }
+  .modal.komf-modal { max-height: calc(100dvh - 28px); }
   .login-card { border-radius: 20px; }
 }

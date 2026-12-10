@@ -10,7 +10,7 @@
     <RootNamespace>KomgaReader</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <Product>Komga Reader</Product>
     <Company>Komga Reader</Company>

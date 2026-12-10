@@ -1,82 +1,98 @@
-# Komga Reader per Windows e Android
+# Komga Reader for Windows and Android
 
-App per sfogliare e leggere fumetti, manga, webtoon e libri EPUB da un server [Komga](https://komga.org), su PC Windows e su telefoni e tablet Android.
+An app for browsing and reading comics, manga, webtoons and EPUB books from a [Komga](https://komga.org) server, on Windows PCs and on Android phones and tablets. It can also work with [Komf](https://github.com/Snd-R/komf) to fetch series metadata automatically.
 
-## Avvio
+The app's interface is in Italian; the labels quoted below are the ones you will see on screen, with their English meaning.
 
-**Windows**: scarica `KomgaReader.exe` dalla pagina **Releases** della repository (oppure compilalo, vedi sotto) e aprilo. È un file unico: non serve installare niente (il motore WebView2 è già presente in Windows 11).
+## Getting started
 
-**Android** (8.0 o successivo): scarica `KomgaReader.apk` dalla pagina **Releases** sul telefono e aprilo. Android chiede di consentire l'installazione da quella fonte (browser o app File) la prima volta.
+**Windows**: download `KomgaReader.exe` from the repository's **Releases** page (or build it yourself, see below) and open it. It is a single file with nothing to install (the WebView2 engine already ships with Windows 11).
 
-Alla prima apertura inserisci:
-- **Indirizzo del server**, ad esempio `http://192.168.1.10:25600` (va bene anche senza `http://`)
-- **Email e password** del tuo account Komga, oppure una **API key** (Komga → Account → API keys)
+**Android** (8.0 or later): download `KomgaReader.apk` from the **Releases** page on your phone and open it. The first time, Android asks you to allow installs from that source (your browser or Files app).
 
-Le credenziali vengono salvate cifrate: su Windows con l'account utente (DPAPI), su Android con il Keystore del dispositivo. Puoi salvare più server e passare dall'uno all'altro dal menu utente in fondo alla barra laterale.
+On first launch, enter:
+- the **server address**, for example `http://192.168.1.10:25600` (the `http://` part is optional)
+- the **email and password** of your Komga account, or an **API key** (Komga → Account → API keys)
 
-## Funzioni
+Credentials are stored encrypted: on Windows with your user account (DPAPI), on Android with the device Keystore. You can save several servers and switch between them from the user menu at the bottom of the sidebar.
 
-- **Home**: riprendi da dove eri rimasto, prossimi da leggere, aggiunti di recente, nuove serie, serie aggiornate
-- **Librerie**: filtri letto / da leggere / in corso, stato, ordinamento, generi e tag; scansione (per gli amministratori)
-- **Nascondere una libreria** (come «Di più» nell'interfaccia web di Komga): dal menu ⋯ accanto alla libreria, o con il tasto destro, scegli **Sblocca**. La libreria passa nel gruppo «Di più» in fondo all'elenco e i suoi contenuti spariscono da Home, «Tutte le librerie», collezioni e liste di lettura; resta raggiungibile da «Di più» e dalla ricerca. **Blocca** la riporta tra le altre. Da ⋯ → **Riordina** puoi anche cambiare l'ordine. La scelta è salvata sul server tra le impostazioni del tuo utente (Komga 1.20 o successivo), quindi vale anche per l'interfaccia web e per gli altri dispositivi; con versioni più vecchie di Komga resta solo su quel dispositivo
-- **Serie e libri**: dettagli, autori, avanzamento, segna come letto / da leggere, download dei file
-- **Collezioni e liste di lettura**, **ricerca istantanea** (Ctrl+K)
-- **Lettore fumetti**: pagina singola, doppia pagina (copertina da sola, pagine larghe intere), webtoon a scorrimento continuo, lettura da destra a sinistra per i manga, adattamento a schermo / larghezza / altezza, zoom, miniature, sfondi, schermo intero, passaggio automatico al volume successivo, modalità incognito
-- **Lettore EPUB**: temi (scuro, nero, seppia, chiaro), carattere, dimensione, larghezza e interlinea; indice dei capitoli
-- L'avanzamento di lettura viene salvato sul server Komga, quindi resta allineato con l'interfaccia web e le altre app
-- Impostazioni del lettore ricordate per ogni serie; 6 colori a scelta per l'interfaccia; cache delle copertine su disco
+## Features
 
-### Su telefono e tablet
+- **Home**: pick up where you left off, on deck, recently added books, new series, updated series
+- **Libraries**: read / unread / in-progress filters, series status, sorting, genres and tags; library scan (for administrators)
+- **Hiding a library** (like "More" in the Komga web interface): open the ⋯ menu next to the library, or right-click it, and choose **Sblocca** (Unpin). The library moves to the «Di più» (More) group at the bottom of the list, and its content disappears from Home, «Tutte le librerie» (All libraries), collections and read lists; it can still be opened from «Di più» and found through search. **Blocca** (Pin) brings it back. ⋯ → **Riordina** (Reorder) also changes the order. The choice is saved on the server in your user settings (Komga 1.20 or later), so it also applies to the web interface and your other devices; with older Komga versions it stays on that device only
+- **Series and books**: details, authors, progress, mark as read / unread, file downloads
+- **Collections and read lists**, **instant search** (Ctrl+K)
+- **Comic reader**: single page, double page (cover on its own, wide pages shown whole), continuous-scroll webtoon mode, right-to-left reading for manga, fit to screen / width / height, zoom, thumbnails, backgrounds, full screen, automatic jump to the next volume, incognito mode
+- **EPUB reader**: themes (dark, black, sepia, light), font, size, width and line spacing; chapter list
+- Reading progress is saved on the Komga server, so it stays in sync with the web interface and other apps
+- Reader settings remembered per series; 6 interface colours to choose from; on-disk cover cache
 
-- Menu laterale con il pulsante ☰ in alto a sinistra; interfaccia adattata agli schermi piccoli
-- Nel lettore: scorri con il dito per girare pagina (segue il verso di lettura dei manga), allarga o stringi con due dita per lo zoom, tocca il centro per mostrare i controlli
-- Il tasto Indietro di Android chiude menu, finestre e lettore, poi torna alla pagina precedente
-- Durante la lettura lo schermo resta acceso; i download finiscono nella cartella `Download/Komga`
+### Metadata with Komf
 
-## Scorciatoie del lettore
+[Komf](https://github.com/Snd-R/komf) is a separate service that looks up series metadata (summary, genres, authors, covers…) on MangaUpdates, AniList, MangaDex, MyAnimeList and other sites, and writes it into Komga. Komga Reader offers the same functions as the Komf browser extension for the Komga web interface:
 
-| Tasto | Azione |
+- **Setup**: «Impostazioni» (Settings) → «Komf», enter Komf's address (typically `http://<server>:8085`) and press «Salva» (Save). The address is saved per Komga server. «Verifica» (Check) confirms that Komf responds and is connected to the same Komga server; «Apri Komf» (Open Komf) opens Komf's own web interface, where its settings live (which sites to use, language, what to update)
+- **Series** (⋯ menu on a series card or page, under «Metadati · Komf»):
+  - «Identifica…» (Identify): searches every configured site and shows the results with cover and source; filter by site, pick the right one and press «Applica» (Apply) (or double-click it)
+  - «Identificazione automatica» (Auto-identify): Komf finds the best match on its own; if nothing is found the app says so and offers the manual search
+  - «Reimposta metadati…» (Reset metadata): restores the original metadata of the series and its books; optionally also removes `ComicInfo.xml` from the files
+- **Libraries** (⋯ menu next to a library): auto-identify every series in the library, or reset the metadata of the whole library
+- **Activity**: «Impostazioni» → «Komf» → «Attività» lists recent Komf jobs (completed, failed with the reason, in progress), including those started from the Komga web interface or automatically
+
+Requests to Komf go through the app, like those to Komga, so there are no CORS problems, and Komf never receives your Komga credentials. It uses the current Komf API (`/api/komga/...`, as in Komf 2.x); very old Komf versions that only offer the earlier API are not supported.
+
+### On phones and tablets
+
+- Sidebar menu behind the ☰ button at the top left; interface adapted to small screens
+- In the reader: swipe to turn pages (following manga reading direction), pinch to zoom, tap the centre to show the controls
+- The Android Back button closes menus, dialogs and the reader, then goes back to the previous page
+- The screen stays on while reading; downloads go to the `Download/Komga` folder
+
+## Reader shortcuts
+
+| Key | Action |
 |---|---|
-| ← → / Spazio / PagSu PagGiù | Pagina precedente / successiva |
-| Home / Fine | Prima / ultima pagina |
-| D | Cambia modalità: singola → doppia → webtoon |
-| R | Direzione di lettura |
-| W | Cambia adattamento: schermo → larghezza → altezza → originale |
-| T | Miniature |
-| M | Mostra / nasconde i controlli |
+| ← → / Space / PgUp PgDn | Previous / next page |
+| Home / End | First / last page |
+| D | Switch mode: single → double → webtoon |
+| R | Reading direction |
+| W | Switch fit: screen → width → height → original |
+| T | Thumbnails |
+| M | Show / hide controls |
 | + / − / 0 | Zoom |
-| [ / ] | Volume precedente / successivo |
-| F o F11 | Schermo intero |
-| Esc o Backspace | Esci dal lettore |
-| Invio | A fine volume, apre il successivo |
-| ? o H | Tutte le scorciatoie |
+| [ / ] | Previous / next volume |
+| F or F11 | Full screen |
+| Esc or Backspace | Close the reader |
+| Enter | At the end of a volume, open the next one |
+| ? or H | All shortcuts |
 
-## Dati dell'app (Windows)
+## App data (Windows)
 
-- Impostazioni e server salvati: `%APPDATA%\KomgaReader\settings.json`
-- Cache copertine, log (`app.log`) e dati del motore web: `%LOCALAPPDATA%\KomgaReader`
+- Settings and saved servers: `%APPDATA%\KomgaReader\settings.json`
+- Cover cache, log (`app.log`) and web engine data: `%LOCALAPPDATA%\KomgaReader`
 
-## Ricompilare
+## Building
 
 ### Windows
 
-Serve il .NET SDK 10 o successivo:
+Requires the .NET SDK 10 or later:
 
 ```powershell
 dotnet publish src\KomgaReader -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
 ```
 
-L'interfaccia è in `src\KomgaReader\wwwroot` (HTML, CSS e JavaScript), incorporata nell'eseguibile. In `tools\MockKomga` c'è un piccolo server Komga finto, con dati inventati, usato per i test (`python tools\MockKomga\mock_komga.py --port 25699`; utente `demo@komga.local`, password `demo`).
+The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`.
 
 ### Android
 
-Servono un JDK 17 o successivo e l'Android SDK (piattaforma 35, build-tools 35.0.0), indicato in `android\local.properties` (`sdk.dir=...`) o nella variabile `ANDROID_HOME`:
+Requires JDK 17 or later and the Android SDK (platform 35, build-tools 35.0.0), set in `android\local.properties` (`sdk.dir=...`) or in the `ANDROID_HOME` variable:
 
 ```powershell
 cd android
 .\gradlew.bat assembleRelease
 ```
 
-L'APK esce in `android\app\build\outputs\apk\release`. L'app Android usa la stessa interfaccia di `src\KomgaReader\wwwroot` (copiata negli asset durante la compilazione) dentro una WebView; il codice Java in `android\app\src\main\java` fa da ponte verso il server, come fa l'app Windows.
+The APK ends up in `android\app\build\outputs\apk\release`. The Android app uses the same interface from `src\KomgaReader\wwwroot` (copied into the assets at build time) inside a WebView; the Java code in `android\app\src\main\java` bridges it to the server, as the Windows app does.
 
-Per firmare la versione da distribuire, il file `<cartella utente>\Android\keystore\komga-reader.properties` (oppure quello indicato dalla variabile `KOMGA_KEYSTORE_PROPERTIES`) deve contenere `storeFile`, `storePassword`, `keyAlias` e `keyPassword`. Se manca, l'APK viene firmato con la chiave di debug. Conserva la chiave: gli aggiornamenti si installano sopra la versione precedente solo se sono firmati con la stessa chiave.
+To sign the release build, the file `<user folder>\Android\keystore\komga-reader.properties` (or the one named by the `KOMGA_KEYSTORE_PROPERTIES` variable) must contain `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. If it is missing, the APK is signed with the debug key. Keep the key safe: updates only install over the previous version if they are signed with the same key.

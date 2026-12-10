@@ -17,6 +17,8 @@ public sealed class ServerProfile
     public string? Secret { get; set; }
     public bool Insecure { get; set; }
     public DateTime? LastUsed { get; set; }
+    /// <summary>Indirizzo di Komf (metadati automatici) collegato a questo server, se c'è.</summary>
+    public string? KomfUrl { get; set; }
 }
 
 public sealed class WindowPlacement

@@ -54,6 +54,7 @@ public final class MainActivity extends Activity {
     private Proxy proxy;
     private Downloads downloads;
     volatile Connection connection;
+    static final String KOMF_NOT_CONFIGURED = "{\"error\":\"komf_not_configured\",\"message\":\"Komf non è configurato per questo server.\"}";
     private final ExecutorService exec = Executors.newCachedThreadPool();
     private boolean fullscreen;
 
@@ -252,6 +253,16 @@ public final class MainActivity extends Activity {
                 disconnect();
                 store.save();
                 return state();
+            case "setKomfUrl": {
+                requireConnection();
+                JSONObject p = store.find(store.activeId());
+                if (p == null) throw new UserException("Non connesso a nessun server.");
+                String url = Komf.normalizeUrl(str(a, "url"));
+                p.put("komfUrl", url == null ? JSONObject.NULL : url);
+                store.upsert(p);
+                store.save();
+                return state();
+            }
             case "saveUi":
                 store.setUi(a.opt("ui"));
                 store.save();
@@ -354,6 +365,14 @@ public final class MainActivity extends Activity {
         store.setActive(null);
     }
 
+    /** Komf collegato al server attivo, o null. */
+    Komf.Target komfTarget() {
+        if (connection == null) return null;
+        JSONObject p = store.find(store.activeId());
+        String url = str(p, "komfUrl");
+        return url.isEmpty() ? null : new Komf.Target(url, p.optBoolean("insecure"));
+    }
+
     private Connection requireConnection() throws UserException {
         Connection c = connection;
         if (c == null) throw new UserException("Non connesso a nessun server.");
@@ -373,9 +392,11 @@ public final class MainActivity extends Activity {
                     .put("authType", p.optString("authType"))
                     .put("username", p.isNull("username") ? JSONObject.NULL : p.optString("username"))
                     .put("insecure", p.optBoolean("insecure"))
-                    .put("hasSecret", !str(p, "secret").isEmpty()));
+                    .put("hasSecret", !str(p, "secret").isEmpty())
+                    .put("komfUrl", str(p, "komfUrl").isEmpty() ? JSONObject.NULL : str(p, "komfUrl")));
         }
         String active = store.activeId();
+        Komf.Target komf = komfTarget();
         return new JSONObject()
                 .put("version", version())
                 .put("platform", "android")
@@ -383,6 +404,7 @@ public final class MainActivity extends Activity {
                 .put("activeProfileId", active == null ? JSONObject.NULL : active)
                 .put("connected", c != null)
                 .put("serverUrl", c != null ? c.baseUrl : JSONObject.NULL)
+                .put("komfUrl", komf != null ? komf.baseUrl : JSONObject.NULL)
                 .put("user", c != null && c.user != null ? c.user : JSONObject.NULL)
                 .put("ui", store.ui())
                 .put("fullscreen", fullscreen)
@@ -391,6 +413,7 @@ public final class MainActivity extends Activity {
 
     /** Richieste con corpo (PUT, PATCH, POST, DELETE): la WebView non espone il corpo a shouldInterceptRequest. */
     private JSONObject http(JSONObject a) throws Exception {
+        if (str(a, "path").startsWith("/komf/")) return komfHttp(a);
         Connection c = connection;
         if (c == null) return new JSONObject().put("status", 401).put("body", "{\"message\":\"Non connesso a nessun server.\"}");
         String method = str(a, "method").toUpperCase(Locale.ROOT);
@@ -416,6 +439,43 @@ public final class MainActivity extends Activity {
         String text = Util.readText(status >= 400 ? h.getErrorStream() : h.getInputStream());
         if (status >= 300 && status < 400) status = 502;
         String type = h.getContentType();
+        return new JSONObject().put("status", status).put("body", text).put("contentType", type == null ? "application/json" : type);
+    }
+
+    /** Come http(), ma verso Komf (nessuna credenziale di Komga). */
+    private JSONObject komfHttp(JSONObject a) throws Exception {
+        Komf.Target t = komfTarget();
+        if (t == null) return new JSONObject().put("status", 404).put("body", KOMF_NOT_CONFIGURED);
+        String rest = str(a, "path").substring("/komf".length());
+        if (!rest.startsWith("/api/")) throw new UserException("Percorso non valido.");
+        String method = str(a, "method").toUpperCase(Locale.ROOT);
+        int status;
+        String text;
+        String type;
+        try {
+            HttpURLConnection h = Komf.open(t, method.isEmpty() ? "POST" : method, rest);
+            JSONObject headers = a.optJSONObject("headers");
+            if (headers != null) {
+                for (String name : new String[]{"Content-Type", "Accept"}) {
+                    String v = headers.has(name) ? headers.optString(name) : null;
+                    if (v != null && !v.isEmpty()) h.setRequestProperty(name, v);
+                }
+            }
+            if (a.has("body") && !a.isNull("body")) {
+                byte[] body = a.optString("body").getBytes(StandardCharsets.UTF_8);
+                h.setDoOutput(true);
+                h.setFixedLengthStreamingMode(body.length);
+                try (OutputStream out = h.getOutputStream()) {
+                    out.write(body);
+                }
+            }
+            status = h.getResponseCode();
+            text = Util.readText(status >= 400 ? h.getErrorStream() : h.getInputStream());
+            type = h.getContentType();
+        } catch (java.io.IOException e) {
+            return new JSONObject().put("status", 503).put("body", new JSONObject().put("error", "unreachable").put("message", String.valueOf(e.getMessage())).toString());
+        }
+        if (status >= 300 && status < 400) status = 502;
         return new JSONObject().put("status", status).put("body", text).put("contentType", type == null ? "application/json" : type);
     }
 
