@@ -26,6 +26,8 @@ const DEFAULTS = {
   accent: 'violet',
   cardSize: 'm',
   animations: true,
+  autoUpdate: true,          // controlla gli aggiornamenti all'avvio
+  skipVersion: '',           // versione che l'utente ha scelto di saltare
   seriesView: 'grid',
   libraryFilters: {},
   recentSearches: [],

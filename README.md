@@ -10,6 +10,8 @@ The app's interface is in Italian; the labels quoted below are the ones you will
 
 **Android** (8.0 or later): download `KomgaReader.apk` from the **Releases** page on your phone and open it. The first time, Android asks you to allow installs from that source (your browser or Files app).
 
+You only need to download it once: from version 1.3.0 the app updates itself (see [Automatic updates](#automatic-updates)).
+
 On first launch, enter:
 - the **server address**, for example `http://192.168.1.10:25600` (the `http://` part is optional)
 - the **email and password** of your Komga account, or an **API key** (Komga → Account → API keys)
@@ -41,6 +43,18 @@ Credentials are stored encrypted: on Windows with your user account (DPAPI), on 
 - **Activity**: «Impostazioni» → «Komf» → «Attività» lists recent Komf jobs (completed, failed with the reason, in progress), including those started from the Komga web interface or automatically
 
 Requests to Komf go through the app, like those to Komga, so there are no CORS problems, and Komf never receives your Komga credentials. It uses the current Komf API (`/api/komga/...`, as in Komf 2.x); very old Komf versions that only offer the earlier API are not supported.
+
+### Automatic updates
+
+From version 1.3.0 the app checks this repository's [Releases](https://github.com/LapoRighini/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
+
+- a notice appears, and a dot marks «Impostazioni» (Settings) in the sidebar
+- «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader.exe` or `KomgaReader.apk`
+- before installing, the file is checked against the SHA-256 checksum that GitHub publishes for it: if it does not match, nothing is installed
+- **Windows**: «Riavvia e aggiorna» (Restart and update) replaces the exe in place and reopens the app on the new version. The exe must sit in a folder you can write to (Desktop, Documents, Downloads...); if it cannot be replaced, the app says so and shows the downloaded file
+- **Android**: «Installa» (Install) hands the APK to the Android installer, which asks for confirmation. The first time, Android asks you to allow Komga Reader to install apps («Consenti da questa fonte»); after you allow it and go back, the install continues by itself. When the update is done Android closes the app: open it again. Updates only install if the APK is signed with the same key as the installed app
+
+«Impostazioni» → «Informazioni» shows the installed version, checks on demand («Controlla ora»), and turns the startup check on or off («Controlla all'avvio»). «Salta questa versione» (Skip this version) stops the notice for that version. The check needs no account: it reads GitHub's public API (`/repos/.../releases/latest`).
 
 ### On phones and tablets
 
@@ -82,7 +96,11 @@ Requires the .NET SDK 10 or later:
 dotnet publish src\KomgaReader -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
 ```
 
-The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`.
+The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`, and, with `--release-dir <folder> --release-tag v1.3.1`, as a fake GitHub release serving the `KomgaReader.exe` and `KomgaReader.apk` in that folder (`/gh/releases/latest`), for testing updates: point the Windows app at it with the `KOMGA_UPDATE_URL` environment variable.
+
+### Publishing a release
+
+Create a GitHub release whose tag is the version (for example `v1.3.1`, matching `<Version>` in `KomgaReader.csproj` and `versionName` in `android/app/build.gradle`, with `versionCode` increased) and attach files named exactly `KomgaReader.exe` and `KomgaReader.apk`. The apps pick up the release marked *Latest*; pre-releases and drafts are ignored.
 
 ### Android
 

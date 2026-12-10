@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     private ResizeMode _prevResize;
     private bool _allowClose;
     private bool _devScriptRan;
+    private JsonObject? _updateInfo;
+    private string? _updatePath;
+    private CancellationTokenSource? _updateCts;
 
     private bool DevMode => !string.IsNullOrEmpty(_devScript);
 
@@ -277,6 +280,48 @@ public partial class MainWindow : Window
                 OpenExternal(Str(a, "url"));
                 return null;
 
+            case "checkUpdate":
+            {
+                var info = await Task.Run(() => Updater.CheckAsync(Version));
+                _updateInfo = info;
+                if (_updatePath is not null && info["latest"]?.GetValue<string>() is { } latest && !_updatePath.Contains(latest)) _updatePath = null;
+                var result = (JsonObject)info.DeepClone();
+                result["ready"] = _updatePath is not null && File.Exists(_updatePath);
+                return result;
+            }
+
+            case "downloadUpdate":
+            {
+                var info = _updateInfo;
+                if (info?["available"]?.GetValue<bool>() != true) throw new ConnectException("Nessun aggiornamento disponibile.");
+                if (_updateCts is not null) throw new ConnectException("Il download dell'aggiornamento è già in corso.");
+                using var updateCts = _updateCts = new CancellationTokenSource();
+                try
+                {
+                    _updatePath = await Task.Run(() => Updater.DownloadAsync(info,
+                        (received, total) => PostEvent("update-progress", new { received, total }), updateCts.Token));
+                }
+                finally
+                {
+                    _updateCts = null;
+                }
+                return new JsonObject { ["version"] = info["latest"]?.GetValue<string>(), ["path"] = _updatePath };
+            }
+
+            case "cancelUpdate":
+                _updateCts?.Cancel();
+                return null;
+
+            case "installUpdate":
+            {
+                if (_updatePath is null || !File.Exists(_updatePath)) throw new ConnectException("Scarica prima l'aggiornamento.");
+                Updater.Apply(_updatePath);
+                _updatePath = null;
+                // Chiusura normale: la pagina salva l'avanzamento di lettura, poi parte la nuova versione.
+                _ = Dispatcher.BeginInvoke(Close);
+                return null;
+            }
+
             case "openServer":
                 if (_connection is not null) OpenExternal(_connection.BaseUrl);
                 return null;
@@ -298,6 +343,10 @@ public partial class MainWindow : Window
                 _allowClose = true;
                 // Chiude dopo aver risposto alla pagina.
                 _ = Dispatcher.BeginInvoke(Close);
+                return null;
+
+            case "devUpdateSource" when DevMode:
+                Updater.DevSource = Str(a, "url");
                 return null;
 
             case "devCapture" when DevMode:
@@ -546,6 +595,7 @@ public partial class MainWindow : Window
         }
         SavePlacement();
         foreach (var cts in _downloads.Values) cts.Cancel();
+        _updateCts?.Cancel();
         _connection?.Dispose();
     }
 

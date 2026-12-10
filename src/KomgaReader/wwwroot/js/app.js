@@ -10,6 +10,7 @@ import {
 } from './views.js';
 import { Reader } from './reader.js';
 import { komfEnabled, autoIdentifyLibrary, resetLibraryMetadata } from './komf.js';
+import { startAutoChecks, updateAvailable } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const mainEl = () => $('main');
@@ -218,6 +219,7 @@ function renderSidebar() {
       </div>
     </div>`;
   $('nav-more-group')?.addEventListener('toggle', (e) => { moreOpen = e.currentTarget.open; });
+  markUpdate();
   $('libs-menu').addEventListener('click', (e) => {
     openMenu(e.currentTarget, [
       { icon: 'sort', label: 'Riordina', onClick: openReorderLibraries },
@@ -495,6 +497,15 @@ if (!isNative) {
   window.addEventListener('beforeunload', () => { reader?.flush(); });
 }
 
+// Pallino su «Impostazioni» quando c'è una nuova versione.
+function markUpdate() {
+  document.querySelectorAll('[data-nav="settings"]').forEach((a) => {
+    a.classList.toggle('has-update', updateAvailable());
+    a.title = updateAvailable() ? 'Impostazioni · aggiornamento disponibile' : '';
+  });
+}
+window.addEventListener('kr:update-changed', markUpdate);
+
 // ====================================================================== Avvio
 async function boot() {
   try {
@@ -521,6 +532,7 @@ async function boot() {
     bootEl.style.transition = 'opacity .3s';
     bootEl.style.opacity = '0';
     setTimeout(() => bootEl.remove(), 320);
+    startAutoChecks();
   }
 }
 

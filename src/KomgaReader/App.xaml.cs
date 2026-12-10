@@ -16,6 +16,8 @@ public partial class App : Application
             Log.Error("Task non osservato", args.Exception);
             args.SetObserved();
         };
+        // Dopo un aggiornamento: aspetta che la versione precedente si chiuda e cancella i file rimasti.
+        Updater.CleanupAtStartup(e.Args);
         base.OnStartup(e);
     }
 

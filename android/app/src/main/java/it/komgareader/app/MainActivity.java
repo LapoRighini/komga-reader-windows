@@ -53,6 +53,9 @@ public final class MainActivity extends Activity {
     private Store store;
     private Proxy proxy;
     private Downloads downloads;
+    private Updater updater;
+    /** L'attività in primo piano, per ricevere l'esito dell'installer degli aggiornamenti. */
+    static volatile MainActivity current;
     volatile Connection connection;
     static final String KOMF_NOT_CONFIGURED = "{\"error\":\"komf_not_configured\",\"message\":\"Komf non è configurato per questo server.\"}";
     private final ExecutorService exec = Executors.newCachedThreadPool();
@@ -64,6 +67,9 @@ public final class MainActivity extends Activity {
         store = new Store(this);
         proxy = new Proxy(this);
         downloads = new Downloads(this);
+        updater = new Updater(this);
+        current = this;
+        exec.execute(updater::cleanup);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
@@ -159,6 +165,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Di ritorno dalle impostazioni dove si consente l'installazione di app: riprende l'aggiornamento.
+        if (updater != null && updater.waitingForPermission) exec.execute(updater::resumeAfterPermission);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         emit("app-background", new JSONObject());
@@ -172,6 +185,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
+        if (updater != null) updater.cancel();
         exec.shutdownNow();
         if (web != null) {
             root.removeView(web);
@@ -295,6 +310,18 @@ public final class MainActivity extends Activity {
                 return null;
             case "showInFolder":
                 downloads.showAll();
+                return null;
+            case "checkUpdate":
+                return updater.check(version());
+            case "downloadUpdate":
+                return updater.download();
+            case "cancelUpdate":
+                updater.cancel();
+                return null;
+            case "installUpdate":
+                return updater.install();
+            case "devUpdateSource":
+                updater.setDevSource(str(a, "url"));
                 return null;
             case "cacheInfo":
                 return new JSONObject().put("bytes", proxy.cacheBytes());

@@ -12,6 +12,12 @@ per i test nel browser) oppure, con --komf-port, su una porta separata come un v
 Ricerca: qualsiasi titolo dà 6 risultati, "zzz" nessuno. Identificazione automatica: "Il Cartografo" non viene
 trovato, "Ombre su Venezia" fallisce con un errore del sito.
 
+Con --release-dir fa anche da GitHub finto per gli aggiornamenti dell'app: /gh/releases/latest descrive una
+release (--release-tag) con i file KomgaReader.exe / KomgaReader.apk di quella cartella, scaricabili da
+/gh/download/<nome>. Varianti: /gh/bad/… (impronta SHA-256 sbagliata), /gh/none/… (nessuna release),
+/gh/limited/… (limite di richieste di GitHub). L'app va puntata lì con KOMGA_UPDATE_URL (Windows) o con
+il comando devUpdateSource (build di debug Android).
+
 Credenziali (con --require-auth): demo@komga.local / demo  oppure  API key "demo-key".
 """
 import argparse
@@ -422,6 +428,38 @@ def is_komf_path(path):
     return path.startswith("/api/komga/") or path == "/api/jobs" or path.startswith("/api/jobs/")
 
 
+# ----------------------------------------------------------------------------- GitHub finto (aggiornamenti)
+RELEASE = {"dir": None, "tag": "v1.3.1"}
+RELEASE_NOTES = """## What's new
+
+- **Test update** served by the mock server
+  - Nested detail with `code`
+- Second item, see the [release page](https://github.com/LapoRighini/komga-reader-windows/releases)
+
+## Install
+
+- **Windows**: download `KomgaReader.exe` and run it.
+"""
+
+
+def gh_release(host, variant):
+    assets = []
+    for name in ("KomgaReader.exe", "KomgaReader.apk"):
+        p = os.path.join(RELEASE["dir"], name)
+        if not os.path.isfile(p):
+            continue
+        with open(p, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        if variant == "bad":
+            digest = "0" * 64
+        assets.append({"name": name, "size": os.path.getsize(p), "digest": "sha256:" + digest,
+                       "browser_download_url": f"http://{host}/gh/download/{name}"})
+    tag = RELEASE["tag"]
+    return {"tag_name": tag, "name": f"Komga Reader {tag.lstrip('v')}", "body": RELEASE_NOTES, "prerelease": False,
+            "html_url": f"https://github.com/LapoRighini/komga-reader-windows/releases/tag/{tag}",
+            "published_at": iso(NOW), "assets": assets}
+
+
 # ----------------------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "MockKomga/1.0"
@@ -470,6 +508,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self): self.dispatch("PUT")
     def do_DELETE(self): self.dispatch("DELETE")
 
+    def github(self, path):
+        m = re.fullmatch(r"/gh/(?:(bad|none|limited)/)?releases/latest", path)
+        if m:
+            variant = m.group(1)
+            if variant == "none":
+                return self.send(404, {"message": "Not Found"})
+            if variant == "limited":
+                return self.send(403, {"message": "API rate limit exceeded"})
+            return self.send(200, gh_release(self.headers.get("Host") or "127.0.0.1", variant))
+        m = re.fullmatch(r"/gh/download/(KomgaReader\.(?:exe|apk))", path)
+        if not m or not os.path.isfile(os.path.join(RELEASE["dir"], m.group(1))):
+            return self.send(404, b"", "text/plain")
+        p = os.path.join(RELEASE["dir"], m.group(1))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(os.path.getsize(p)))
+        self.end_headers()
+        with open(p, "rb") as f:   # a pezzi e con pause, per vedere l'avanzamento
+            while chunk := f.read(512 * 1024):
+                self.wfile.write(chunk)
+                time.sleep(0.04)
+
     def body_json(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
@@ -478,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = unquote(url.path)
         q = parse_qs(url.query)
+        if path.startswith("/gh/") and RELEASE["dir"]:
+            return self.github(path)
         if path.startswith("/komf/api/"):   # test nel browser: /komf/… come il proxy dell'app
             path = path[len("/komf"):]
         if is_komf_path(path):
@@ -770,7 +832,11 @@ def main():
     ap.add_argument("--ui", default=None, help="cartella wwwroot da servire (test nel browser)")
     ap.add_argument("--require-auth", action="store_true")
     ap.add_argument("--komf-port", type=int, default=0, help="porta di un Komf finto separato (0 = nessuno)")
+    ap.add_argument("--release-dir", default=None, help="cartella con KomgaReader.exe/.apk per il GitHub finto")
+    ap.add_argument("--release-tag", default="v1.3.1")
     a = ap.parse_args()
+    RELEASE["dir"] = os.path.abspath(a.release_dir) if a.release_dir else None
+    RELEASE["tag"] = a.release_tag
     Handler.ui_dir = os.path.abspath(a.ui) if a.ui else None
     Handler.require_auth = a.require_auth
     if a.komf_port:

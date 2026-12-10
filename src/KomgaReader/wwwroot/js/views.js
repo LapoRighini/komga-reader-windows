@@ -9,6 +9,7 @@ import {
 } from './ui.js';
 import { readBook, readSeries, markBook, markSeries, pickBookToRead, openBookMenu, openSeriesMenu, go } from './actions.js';
 import { komfSettingsCard, bindKomfSettings } from './komf.js';
+import { updateSettingsRows, bindUpdateSettings } from './update.js';
 
 const PAGE_SIZE = 60;
 const main = () => document.getElementById('main');
@@ -606,6 +607,7 @@ export async function settingsView(el, params, ctx) {
     <div class="set-card">
       <h3>${icon('info')}Informazioni</h3>
       ${row('Komga Reader', `Versione ${esc(state.host?.version || '')} · lettore desktop per server <a href="#" data-extlink="https://komga.org" style="color:var(--accent)">Komga</a>`, '')}
+      ${updateSettingsRows(tog)}
     </div>
   </div>`;
 
@@ -654,6 +656,7 @@ export async function settingsView(el, params, ctx) {
     ctx.rerender();
   }));
   bindKomfSettings(el, ctx);
+  bindUpdateSettings(el);
   const sizeEl = el.querySelector('#cache-size');
   call('cacheInfo').then((r) => { sizeEl.textContent = fmtBytes(r?.bytes || 0); }).catch(() => { sizeEl.textContent = '—'; });
   el.querySelector('#clear-cache').addEventListener('click', async () => {
