@@ -1,0 +1,12 @@
+# Compilazione .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Eseguibile pubblicato (allegato alle release di GitHub)
+dist/
+
+# Python
+__pycache__/
+*.pyc

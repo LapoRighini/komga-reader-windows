@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mock-komga-ui",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/MockKomga/mock_komga.py", "--port", "25699", "--ui", "src/KomgaReader/wwwroot"],
+      "port": 25699
+    }
+  ]
+}
