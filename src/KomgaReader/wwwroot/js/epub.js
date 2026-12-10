@@ -1,6 +1,6 @@
 // Lettore per EPUB testuali (romanzi, light novel) basato sul manifest WebPub di Komga.
 import { api } from './api.js';
-import { call } from './host.js';
+import { call, hostFetch, platform } from './host.js';
 import { prefs, savePrefs } from './state.js';
 import { esc, icon, bookTitle } from './ui.js';
 
@@ -15,7 +15,9 @@ const FONTS = {
   sans: ['"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', 'Sans'],
   mono: ['"Cascadia Mono", Consolas, monospace', 'Mono'],
 };
-const DEVICE = { id: 'komga-reader-windows', name: 'Komga Reader (Windows)' };
+const DEVICE = platform === 'android'
+  ? { id: 'komga-reader-android', name: 'Komga Reader (Android)' }
+  : { id: 'komga-reader-windows', name: 'Komga Reader (Windows)' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const localPath = (href) => {
@@ -73,7 +75,7 @@ export class EpubReader {
   async fetchManifest() {
     const headers = { Accept: 'application/webpub+json, application/json;q=0.9, */*;q=0.8' };
     for (const suffix of ['/manifest/epub', '/manifest']) {
-      const res = await fetch(`/api/v1/books/${this.book.id}${suffix}`, { headers });
+      const res = await hostFetch(`/api/v1/books/${this.book.id}${suffix}`, { headers });
       if (res.ok) return res.json();
     }
     throw new Error('Impossibile leggere la struttura dell\'EPUB dal server.');
@@ -81,7 +83,7 @@ export class EpubReader {
 
   async fetchRemote() {
     try {
-      const res = await fetch(`/api/v1/books/${this.book.id}/progression`, { headers: { Accept: 'application/json' } });
+      const res = await hostFetch(`/api/v1/books/${this.book.id}/progression`, { headers: { Accept: 'application/json' } });
       if (!res.ok || res.status === 204) return null;
       const p = await res.json();
       const key = norm(p?.locator?.href || '');
@@ -275,7 +277,7 @@ export class EpubReader {
       },
     };
     try {
-      await fetch(`/api/v1/books/${this.book.id}/progression`, {
+      await hostFetch(`/api/v1/books/${this.book.id}/progression`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
     } catch { /* il server potrebbe non supportarlo: resta la posizione locale */ }

@@ -188,6 +188,17 @@ public partial class MainWindow : Window
 
     private sealed class NeedPasswordException(string message) : Exception(message);
 
+    [Flags]
+    private enum ExecutionState : uint
+    {
+        SystemRequired = 0x00000001,
+        DisplayRequired = 0x00000002,
+        Continuous = 0x80000000,
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern ExecutionState SetThreadExecutionState(ExecutionState flags);
+
     private async Task<JsonNode?> HandleAsync(string method, JsonObject a)
     {
         switch (method)
@@ -289,6 +300,13 @@ public partial class MainWindow : Window
                 await _core!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                 return JsonValue.Create(path);
             }
+
+            case "setKeepAwake":
+                // Durante la lettura lo schermo non si spegne e il PC non va in sospensione.
+                SetThreadExecutionState(a["value"]?.GetValue<bool>() == true
+                    ? ExecutionState.Continuous | ExecutionState.DisplayRequired | ExecutionState.SystemRequired
+                    : ExecutionState.Continuous);
+                return null;
 
             case "devLog" when DevMode:
                 Log.Info("[test] " + Str(a, "text"));

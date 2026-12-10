@@ -141,3 +141,17 @@ body.reading #app { visibility: hidden; }
 .r-next span { color: var(--text-3); font-size: 12.5px; }
 .r-end-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
 .r-end-tip { display: block; margin-top: 14px; color: var(--text-3); font-size: 12px; }
+
+/* Touch e telefoni */
+.r-stage { touch-action: pan-x pan-y; }
+@media (hover: none) {
+  .r-btn[data-r="help"] { display: none; }
+}
+@media (max-width: 600px) {
+  .r-top { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 6px 0; gap: 0; }
+  .r-btn[data-r="prevBook"], .r-btn[data-r="nextBook"], .r-sep, .r-incog { display: none; }
+  .r-titles b { font-size: 14px; }
+  .r-bottom { padding: 30px 8px calc(10px + env(safe-area-inset-bottom)); }
+  .r-bar { gap: 6px; padding: 6px; border-radius: 14px; }
+  .r-panel { left: 8px; right: 8px; width: auto; top: calc(60px + env(safe-area-inset-top)); max-height: calc(100dvh - 140px); }
+}

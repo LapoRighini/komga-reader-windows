@@ -1,11 +1,11 @@
 // Schermate principali dell'applicazione.
 import { api, img } from './api.js';
-import { call } from './host.js';
-import { state, prefs, savePrefs, ACCENTS, applyAppearance, resetReaderDefaults } from './state.js';
+import { call, platform } from './host.js';
+import { state, prefs, savePrefs, ACCENTS, applyAppearance, resetReaderDefaults, pinnedLibraries, unpinnedLibraries } from './state.js';
 import {
   esc, icon, plural, fmtBytes, fmtDate, timeAgo, STATUS, DIRECTION, FORMAT, authorsByRole, seriesTitle, bookTitle, bookNumber,
   seriesCard, bookCard, collectionCard, readlistCard, shelf, skeletonCards, emptyState, loader, errorState, toast, toastError,
-  infiniteList, downloadBook, downloadSeries, confirmDialog, objCache,
+  infiniteList, downloadBook, downloadSeries, confirmDialog, objCache, openReorderLibraries,
 } from './ui.js';
 import { readBook, readSeries, markBook, markSeries, pickBookToRead, openBookMenu, openSeriesMenu, go } from './actions.js';
 
@@ -14,6 +14,11 @@ const main = () => document.getElementById('main');
 
 // ====================================================================== HOME
 export async function homeView(el, params, ctx) {
+  if (state.libraries.length && !pinnedLibraries().length) {
+    el.innerHTML = emptyState({ iconName: 'pinOff', title: 'Nessuna libreria bloccata', text: 'Tutte le librerie sono nel gruppo «Di più». Puoi bloccarne una dal menu a 3 punti accanto al suo nome, o dal pannello Riordina.', action: '<button class="btn primary" id="reorder-libs">Riordina le librerie</button>' });
+    el.querySelector('#reorder-libs').addEventListener('click', openReorderLibraries);
+    return;
+  }
   el.innerHTML = `<div id="hero-slot"><div class="hero" style="min-height:300px;background:var(--surface)"></div></div>
     <section class="shelf"><div class="shelf-head"><h2>Caricamento…</h2></div><div class="shelf-track">${skeletonCards(9)}</div></section>`;
 
@@ -125,7 +130,7 @@ export async function libraryView(el, params, ctx) {
   el.innerHTML = `
     <div class="page-head">
       <div class="grow">
-        <div class="eyebrow">${lib ? 'Libreria' : 'Tutte le librerie'}</div>
+        <div class="eyebrow">${lib ? (unpinnedLibraries().some((l) => l.id === lib.id) ? 'Libreria · in «Di più»' : 'Libreria') : (unpinnedLibraries().length ? 'Librerie bloccate' : 'Tutte le librerie')}</div>
         <h1>${esc(lib ? lib.name : 'La tua collezione')}<span class="count-pill" id="lib-count">…</span></h1>
       </div>
       <div class="segmented">
@@ -502,10 +507,10 @@ export async function searchView(el, params, ctx) {
   el.innerHTML = `<div class="page-head"><div class="grow"><div class="eyebrow">Ricerca</div><h1>“${esc(q)}”</h1></div></div>${loader()}`;
   if (!q.trim()) { el.innerHTML = emptyState({ iconName: 'search', title: 'Cosa vuoi leggere?', text: 'Scrivi nella barra in alto per cercare serie, libri, collezioni e liste di lettura.' }); return; }
   const [series, books, cols, rls] = await Promise.all([
-    api.series({ search: q, size: 48, deleted: false }).catch(() => ({ content: [] })),
-    api.books({ search: q, size: 48, deleted: false }).catch(() => ({ content: [] })),
-    api.collections({ search: q, size: 24 }).catch(() => ({ content: [] })),
-    api.readlists({ search: q, size: 24 }).catch(() => ({ content: [] })),
+    api.series({ search: q, allLibraries: true, size: 48, deleted: false }).catch(() => ({ content: [] })),
+    api.books({ search: q, allLibraries: true, size: 48, deleted: false }).catch(() => ({ content: [] })),
+    api.collections({ search: q, allLibraries: true, size: 24 }).catch(() => ({ content: [] })),
+    api.readlists({ search: q, allLibraries: true, size: 24 }).catch(() => ({ content: [] })),
   ]);
   if (!ctx.alive()) return;
   const section = (title, items, render, total) => (items.length ? `
@@ -566,6 +571,11 @@ export async function settingsView(el, params, ctx) {
     </div>
 
     <div class="set-card">
+      <h3>${icon('library')}Librerie</h3>
+      ${row('Ordine e gruppo «Di più»', `${unpinnedLibraries().length ? `${plural(unpinnedLibraries().length, 'libreria sbloccata', 'librerie sbloccate')} in «Di più». ` : ''}${state.librarySettingsOnServer ? 'Salvato sul server: è lo stesso ordine dell\'interfaccia web di Komga.' : 'Salvato solo su questo dispositivo (il server non supporta le impostazioni dei client).'}`, `<button class="btn sm" id="reorder-libs">${icon('sort')}Riordina…</button>`)}
+    </div>
+
+    <div class="set-card">
       <h3>${icon('database')}Cache</h3>
       ${row('Copertine salvate sul disco', 'Rendono istantanee le griglie anche con connessioni lente', `<span class="chip" id="cache-size">…</span><button class="btn sm" id="clear-cache">${icon('trash')}Svuota</button>`)}
     </div>
@@ -621,6 +631,7 @@ export async function settingsView(el, params, ctx) {
     el.querySelectorAll('[data-accent]').forEach((x) => x.classList.toggle('on', x === b));
   }));
   el.querySelectorAll('[data-extlink]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); call('openExternal', { url: a.dataset.extlink }); }));
+  el.querySelector('#reorder-libs').addEventListener('click', openReorderLibraries);
   el.querySelector('#reset-reader').addEventListener('click', async () => {
     if (!await confirmDialog({ title: 'Ripristinare il lettore?', message: 'Le impostazioni del lettore torneranno quelle iniziali e verranno dimenticate le preferenze salvate per ogni serie.', confirmLabel: 'Ripristina' })) return;
     resetReaderDefaults();
@@ -666,7 +677,7 @@ export function renderLogin(root, { host, onConnected, prefill = null, error = '
           <div class="feature-list">
             <div class="feature">${icon('book')}<div><b>Lettore completo</b>Pagina singola, doppia pagina, webtoon e manga da destra a sinistra.</div></div>
             <div class="feature">${icon('refresh')}<div><b>Avanzamento sincronizzato</b>Riprendi dallo stesso punto su ogni dispositivo.</div></div>
-            <div class="feature">${icon('shield')}<div><b>Credenziali protette</b>Salvate cifrate con la protezione dati di Windows.</div></div>
+            <div class="feature">${icon('shield')}<div><b>Credenziali protette</b>${platform === 'android' ? 'Salvate cifrate con il Keystore di Android.' : 'Salvate cifrate con la protezione dati di Windows.'}</div></div>
           </div>
         </div>
         <div class="login-form">
@@ -706,7 +717,7 @@ export function renderLogin(root, { host, onConnected, prefill = null, error = '
               <div id="apikey-fields" ${mode === 'apikey' ? '' : 'hidden'}>
                 <div class="field"><label>API key</label><input class="input" name="apiKey" type="password" placeholder="Generala in Komga: Account → API keys"></div>
               </div>
-              <label class="check"><input type="checkbox" name="remember" checked><span class="box">${icon('check')}</span>Ricorda le credenziali su questo PC</label>
+              <label class="check"><input type="checkbox" name="remember" checked><span class="box">${icon('check')}</span>Ricorda le credenziali su questo ${platform === 'android' ? 'dispositivo' : 'PC'}</label>
               <label class="check"><input type="checkbox" name="insecure" ${prefill?.insecure ? 'checked' : ''}><span class="box">${icon('check')}</span>Accetta certificati HTTPS non attendibili (autofirmati)</label>
               <div id="err">${error ? `<div class="form-error">${icon('alert')}<div>${esc(error)}</div></div>` : ''}</div>
               <div style="display:flex;gap:10px;margin-top:18px">

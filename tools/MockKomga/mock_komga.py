@@ -137,6 +137,7 @@ SERIES_BY_ID = {s["id"]: s for s in SERIES}
 BOOKS_BY_ID = {b["id"]: b for b in BOOKS}
 PROGRESS = {}
 PROGRESSION = {}
+CLIENT_SETTINGS_USER = {}  # chiave -> {"value": stringa}, come /api/v1/client-settings di Komga
 
 
 def set_progress(bid, page=None, completed=None):
@@ -430,6 +431,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if path in ("/api/v2/users/me", "/api/v1/users/me"):
             return self.send(200, {"id": "u1", "email": EMAIL, "roles": ["ADMIN", "FILE_DOWNLOAD", "PAGE_STREAMING"], "sharedAllLibraries": True, "sharedLibrariesIds": [], "labelsAllow": [], "labelsExclude": []})
+        if path == "/api/v1/client-settings/user/list":
+            return self.send(200, CLIENT_SETTINGS_USER)
+        if path == "/api/v1/client-settings/user" and method == "PATCH":
+            for k, v in self.body_json().items():
+                CLIENT_SETTINGS_USER[k] = {"value": v["value"]}
+            print(f"  impostazioni utente: {CLIENT_SETTINGS_USER}", flush=True)
+            return self.send(204)
         if path == "/api/v1/libraries":
             return self.send(200, [{"id": l["id"], "name": l["name"], "root": f"/data/{l['id']}", "unavailable": False} for l in LIBRARIES])
         if (r := m(r"/api/v1/libraries/([^/]+)/scan")) and method == "POST":
@@ -485,6 +493,7 @@ class Handler(BaseHTTPRequestHandler):
                 st = [read_status(b) for b in bs]
                 if "READ" in st and "IN_PROGRESS" not in st and "UNREAD" in st:
                     out.append(bs[st.index("UNREAD")])
+            if "library_id" in q: out = [b for b in out if b["libraryId"] in q["library_id"]]
             return self.send(200, paginate([book_dto(b) for b in out], q))
         if r := m(r"/api/v1/books/([^/]+)"):
             return self.send(200, book_dto(BOOKS_BY_ID[r[1]]))
@@ -550,6 +559,7 @@ class Handler(BaseHTTPRequestHandler):
         # ---- collezioni e liste
         if path == "/api/v1/collections":
             items = [c for c in COLLECTIONS if "search" not in q or q["search"][0].lower() in c["name"].lower()]
+            if "library_id" in q: items = [c for c in items if any(SERIES_BY_ID[i]["libraryId"] in q["library_id"] for i in c["seriesIds"])]
             return self.send(200, paginate(items, q))
         if r := m(r"/api/v1/collections/([^/]+)"):
             return self.send(200, next(c for c in COLLECTIONS if c["id"] == r[1]))
@@ -558,9 +568,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.svg(cover_svg(c["name"], "Collezione", h(c["id"]) % 360, 300, 450))
         if r := m(r"/api/v1/collections/([^/]+)/series"):
             c = next(c for c in COLLECTIONS if c["id"] == r[1])
-            return self.send(200, paginate([series_dto(SERIES_BY_ID[i]) for i in c["seriesIds"]], q))
+            ss = [SERIES_BY_ID[i] for i in c["seriesIds"]]
+            if "library_id" in q: ss = [x for x in ss if x["libraryId"] in q["library_id"]]
+            return self.send(200, paginate([series_dto(x) for x in ss], q))
         if path == "/api/v1/readlists":
             items = [c for c in READLISTS if "search" not in q or q["search"][0].lower() in c["name"].lower()]
+            if "library_id" in q: items = [c for c in items if any(BOOKS_BY_ID[i]["libraryId"] in q["library_id"] for i in c["bookIds"])]
             return self.send(200, paginate(items, q))
         if r := m(r"/api/v1/readlists/([^/]+)"):
             return self.send(200, next(c for c in READLISTS if c["id"] == r[1]))
@@ -569,7 +582,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.svg(cover_svg(c["name"], "Lista di lettura", h(c["id"]) % 360, 300, 450))
         if r := m(r"/api/v1/readlists/([^/]+)/books"):
             c = next(c for c in READLISTS if c["id"] == r[1])
-            return self.send(200, paginate([book_dto(BOOKS_BY_ID[i]) for i in c["bookIds"]], q))
+            bs = [BOOKS_BY_ID[i] for i in c["bookIds"]]
+            if "library_id" in q: bs = [x for x in bs if x["libraryId"] in q["library_id"]]
+            return self.send(200, paginate([book_dto(x) for x in bs], q))
         if r := m(r"/api/v1/readlists/([^/]+)/books/([^/]+)/(next|previous)"):
             c = next(c for c in READLISTS if c["id"] == r[1])
             i = c["bookIds"].index(r[2]) + (1 if r[3] == "next" else -1)

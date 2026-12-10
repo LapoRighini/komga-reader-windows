@@ -914,8 +914,44 @@ export class Reader {
       }
     });
     this.on(window, 'mouseup', () => { setTimeout(() => { down = null; }, 0); el.classList.remove('panning'); });
+    // Touch: scorrimento orizzontale per sfogliare, due dita per lo zoom
+    let touch = null;
+    this.stage.addEventListener('touchstart', (e) => {
+      if (this.epub) return;
+      if (e.touches.length === 2) {
+        const [a, b] = e.touches;
+        touch = { pinch: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, zoom: this.zoom };
+      } else if (e.touches.length === 1 && !touch?.pinch) {
+        const t = e.touches[0];
+        touch = { x: t.clientX, y: t.clientY, t: performance.now(), sl: this.stage.scrollLeft };
+      }
+    }, { passive: true });
+    this.stage.addEventListener('touchmove', (e) => {
+      if (!touch?.pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const [a, b] = e.touches;
+      this.pinchZoom = touch.zoom * (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / touch.pinch);
+      if (!this.pinchRaf) this.pinchRaf = requestAnimationFrame(() => { this.pinchRaf = 0; this.setZoom(this.pinchZoom); });
+    }, { passive: false });
+    this.stage.addEventListener('touchend', (e) => {
+      if (!touch) return;
+      if (touch.pinch) { if (!e.touches.length) touch = null; return; }
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touch.x;
+      const dy = t.clientY - touch.y;
+      const quick = performance.now() - touch.t < 700;
+      const panned = Math.abs(this.stage.scrollLeft - touch.sl) > 2; // pagina ingrandita spostata col dito
+      touch = null;
+      if (this.isWebtoon || !this.count || !quick || panned) return;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        this.swipedAt = performance.now();
+        if (dx < 0) this.right(); else this.left();
+      }
+    }, { passive: true });
+
     this.stage.addEventListener('click', (e) => {
       if (down?.moved) return;
+      if (performance.now() - (this.swipedAt || 0) < 450) return;
       if (e.target.closest('button, a')) return;
       if (this.epub) { this.toggleUi(); return; }
       if (this.isWebtoon || !this.settings.clickZones) { this.toggleUi(); return; }

@@ -1,3 +1,5 @@
+import { hostFetch } from './host.js';
+
 // Client dell'API REST di Komga. Tutte le richieste passano dal proxy nativo
 // (stessa origine), che aggiunge l'autenticazione.
 
@@ -9,6 +11,23 @@ export class ApiError extends Error {
 }
 
 let onUnauthorized = () => {};
+let scopeProvider = () => null;
+// Fornisce gli id delle librerie visibili (null = tutte) per escludere quelle nascoste.
+export function setLibraryScope(fn) { scopeProvider = fn; }
+
+// Come in Komga, le viste "tutte le librerie" mostrano solo le librerie appuntate;
+// allLibraries: true (usato dalla ricerca) le include tutte.
+function scoped(params) {
+  if (params?.allLibraries) {
+    const { allLibraries, ...rest } = params;
+    return rest;
+  }
+  const ids = scopeProvider();
+  if (!ids || params?.library_id) return params;
+  // Un id inesistente fa restituire una lista vuota se tutte le librerie sono nascoste.
+  return { ...params, library_id: ids.length ? ids : ['nessuna-libreria'] };
+}
+
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
 function qs(params) {
@@ -30,7 +49,7 @@ async function request(method, path, { params, body, allow404 = false } = {}) {
   }
   let res;
   try {
-    res = await fetch(path + qs(params), opts);
+    res = await hostFetch(path + qs(params), opts);
   } catch (err) {
     throw new ApiError(0, 'Connessione al server non riuscita.');
   }
@@ -62,20 +81,25 @@ const del = (p) => request('DELETE', p);
 export const api = {
   me: () => get('/api/v2/users/me'),
   libraries: () => get('/api/v1/libraries'),
+  clientSettingsUser: () => get('/api/v1/client-settings/user/list'),
+  saveClientSettingsUser: (settings) => request('PATCH', '/api/v1/client-settings/user', { body: settings }),
   scanLibrary: (id) => post(`/api/v1/libraries/${id}/scan`),
 
-  series: (params) => get('/api/v1/series', params),
-  seriesNew: (params) => get('/api/v1/series/new', params),
-  seriesUpdated: (params) => get('/api/v1/series/updated', params),
+  series: (params) => get('/api/v1/series', scoped(params)),
+  seriesNew: (params) => get('/api/v1/series/new', scoped(params)),
+  seriesUpdated: (params) => get('/api/v1/series/updated', scoped(params)),
   seriesOne: (id) => get(`/api/v1/series/${id}`),
   seriesBooks: (id, params) => get(`/api/v1/series/${id}/books`, params),
   seriesCollections: (id) => get(`/api/v1/series/${id}/collections`),
   markSeriesRead: (id) => post(`/api/v1/series/${id}/read-progress`),
   markSeriesUnread: (id) => del(`/api/v1/series/${id}/read-progress`),
 
-  books: (params) => get('/api/v1/books', params),
-  booksOnDeck: (params) => get('/api/v1/books/ondeck', params),
-  booksLatest: (params) => get('/api/v1/books/latest', params),
+  books: (params) => get('/api/v1/books', scoped(params)),
+  booksOnDeck: (params) => get('/api/v1/books/ondeck', scoped(params)),
+  // /books/latest non filtra per libreria: con librerie nascoste si usa l'elenco ordinato per data.
+  booksLatest: (params) => (scopeProvider()
+    ? get('/api/v1/books', scoped({ sort: 'createdDate,desc', deleted: false, ...params }))
+    : get('/api/v1/books/latest', params)),
   book: (id) => get(`/api/v1/books/${id}`),
   bookPages: (id) => get(`/api/v1/books/${id}/pages`),
   bookNext: (id) => get(`/api/v1/books/${id}/next`, null, { allow404: true }),
@@ -86,13 +110,13 @@ export const api = {
   markBookRead: (id) => patch(`/api/v1/books/${id}/read-progress`, { completed: true }),
   markBookUnread: (id) => del(`/api/v1/books/${id}/read-progress`),
 
-  collections: (params) => get('/api/v1/collections', params),
+  collections: (params) => get('/api/v1/collections', scoped(params)),
   collection: (id) => get(`/api/v1/collections/${id}`),
-  collectionSeries: (id, params) => get(`/api/v1/collections/${id}/series`, params),
+  collectionSeries: (id, params) => get(`/api/v1/collections/${id}/series`, scoped(params)),
 
-  readlists: (params) => get('/api/v1/readlists', params),
+  readlists: (params) => get('/api/v1/readlists', scoped(params)),
   readlist: (id) => get(`/api/v1/readlists/${id}`),
-  readlistBooks: (id, params) => get(`/api/v1/readlists/${id}/books`, params),
+  readlistBooks: (id, params) => get(`/api/v1/readlists/${id}/books`, scoped(params)),
   readlistNext: (rid, bid) => get(`/api/v1/readlists/${rid}/books/${bid}/next`, null, { allow404: true }),
   readlistPrevious: (rid, bid) => get(`/api/v1/readlists/${rid}/books/${bid}/previous`, null, { allow404: true }),
 };

@@ -126,6 +126,28 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -.01em
 .nav-link.active::before { content: ""; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--grad); }
 .nav-link.active .icon { color: var(--accent); }
 .nav-link .lib-dot { width: 8px; height: 8px; border-radius: 3px; flex: none; margin: 0 5px; }
+.nav-section.with-action { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
+.nav-more { margin-left: auto; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--text-3); opacity: 0; transition: opacity .15s, background .15s; flex: none; }
+.nav-more .icon { width: 16px; height: 16px; }
+.nav-more:hover { background: rgba(255,255,255,.08); color: var(--text); }
+.nav-link:hover .nav-more, .nav-section:hover .nav-more, .nav-more:focus-visible { opacity: 1; }
+.nav-link .nav-more { margin-right: -6px; }
+.nav-note { color: var(--text-3); font-size: 13px; padding: 6px 12px; }
+.nav-group > summary { list-style: none; cursor: pointer; user-select: none; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary .icon { transition: transform .2s var(--ease); transform: rotate(-90deg); }
+.nav-group[open] > summary .icon { transform: none; }
+.nav-group > .nav-link { padding-left: 24px; }
+.nav-count { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--text-3); background: rgba(255,255,255,.06); border-radius: 99px; padding: 1px 8px; }
+.reorder-list { display: grid; gap: 6px; margin: 4px 0 18px; }
+.reorder-row { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid var(--line); }
+.reorder-row .lib-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.reorder-row .name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reorder-row .name small { display: block; font-weight: 500; font-size: 12px; color: var(--text-3); }
+.reorder-row.unpinned .name { color: var(--text-2); }
+.reorder-row .pin.on { color: var(--accent); }
+.reorder-row .icon-btn:disabled { opacity: .3; pointer-events: none; }
+@media (hover: none) { .nav-more { opacity: 1; } }
 .sidebar-footer { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 4px; }
 .user-chip { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; cursor: pointer; transition: background .15s; }
 .user-chip:hover { background: rgba(255,255,255,.04); }
@@ -502,4 +524,73 @@ a.chip:hover, button.chip:hover { background: rgba(255,255,255,.1); color: var(-
   .detail-grid { grid-template-columns: 180px 1fr; gap: 28px; }
   .detail-cover { width: 180px; }
   .detail-info h1 { font-size: 30px; }
+}
+
+/* ------------------------------------------------------------------ Telefoni e touch */
+.menu-btn, .drawer-backdrop { display: none; }
+.nav-more { background: none; border: 0; cursor: pointer; }
+@media (hover: none) {
+  .card:hover { transform: none; }
+  .shelf-nav { display: none; }
+}
+@media (max-width: 760px) {
+  html[data-cards="s"] { --card-w: 86px; }
+  html[data-cards="m"] { --card-w: 100px; }
+  html[data-cards="l"] { --card-w: 132px; }
+  :root { --topbar-h: 58px; }
+  #app { height: 100dvh; }
+  .main { height: 100dvh; }
+  .sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 850; height: 100dvh; width: min(300px, 84vw);
+    transform: translateX(-102%); transition: transform .26s var(--ease); box-shadow: 0 0 60px rgba(0,0,0,.6);
+    padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  body.drawer-open .sidebar { transform: none; }
+  .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 840; background: rgba(5,6,10,.55); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+  .menu-btn { display: grid; }
+  #nav-back, #nav-fwd, .search .kbd { display: none; }
+  .topbar { padding: 0 12px; gap: 6px; }
+  .search { margin-left: 0; max-width: none; }
+  .topbar-spacer { display: none; }
+  .search-pop { position: fixed; left: 10px; right: 10px; top: calc(var(--topbar-h) - 4px); width: auto; max-height: 70dvh; }
+  .view { padding: 4px 14px 40px; }
+  .view.flush { padding: 0 0 40px; }
+  .page-head { padding: 16px 0 14px; gap: 12px; align-items: flex-start; }
+  .page-head h1 { font-size: 24px; }
+  .page-head .segmented { max-width: 100%; overflow-x: auto; }
+  .segmented button { white-space: nowrap; }
+  .toolbar { gap: 8px; margin-bottom: 16px; }
+  .toolbar .grow { display: none; }
+  .filter-chips { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .toolbar .select { flex: 1; min-width: 0; }
+  .grid { gap: 18px 10px; }
+  .shelf { margin: 4px 0 24px; }
+  .shelf-head h2 { font-size: 17px; }
+  .hero { margin: 8px 0 24px; min-height: 0; border-radius: 18px; }
+  .hero-inner { flex-direction: column; align-items: flex-start; gap: 16px; padding: 18px; }
+  .hero-inner > a { align-self: center; }
+  .hero-cover { width: 120px; }
+  .hero-text h2 { font-size: 24px; }
+  .hero-text .sub { font-size: 13.5px; margin-bottom: 12px; }
+  .hero-progress { margin-bottom: 16px; }
+  .hero-actions .btn.lg { flex: 1; justify-content: center; }
+  .detail-hero { padding: 16px 14px 20px; }
+  .detail-grid { grid-template-columns: 1fr; gap: 18px; }
+  .detail-cover { width: 150px; margin: 0 auto; }
+  .detail-info h1 { font-size: 24px; }
+  .list-row { gap: 10px; padding: 6px 4px; }
+  .list-row .mini-bar { display: none; }
+  .settings { max-width: none; }
+  .set-card { padding: 4px 14px; border-radius: 16px; }
+  .set-row { flex-wrap: wrap; gap: 10px; }
+  .set-row .label { flex-basis: 100%; }
+  .set-row .segmented { max-width: 100%; overflow-x: auto; }
+  .shortcuts { display: none; }
+  .modal-backdrop { padding: 14px; }
+  .modal { padding: 20px; }
+  .toasts { left: 10px; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  .toast { max-width: none; }
+  .login-form { padding: 26px 20px; }
+  .login-card { border-radius: 20px; }
 }

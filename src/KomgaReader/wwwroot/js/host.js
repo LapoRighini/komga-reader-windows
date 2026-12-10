@@ -1,28 +1,32 @@
-// Ponte verso l'applicazione nativa (WPF + WebView2).
+// Ponte verso l'applicazione nativa: Windows (WPF + WebView2) o Android (WebView).
 // Se la pagina gira in un normale browser (sviluppo con il server finto) usa un'implementazione di ripiego.
 
 const webview = window.chrome?.webview;
+const android = window.KomgaAndroid;
 const pending = new Map();
 const listeners = new Map();
 let seq = 0;
 
-export const isNative = !!webview;
+export const isNative = !!(webview || android);
+export const platform = webview ? 'windows' : android ? 'android' : 'browser';
+document.documentElement.dataset.platform = platform;
 
-if (webview) {
-  webview.addEventListener('message', (e) => {
-    const msg = e.data;
-    if (!msg) return;
-    if (msg.event) {
-      emit(msg.event, msg.data);
-      return;
-    }
-    const p = pending.get(msg.id);
-    if (!p) return;
-    pending.delete(msg.id);
-    if (msg.ok) p.resolve(msg.result);
-    else p.reject(Object.assign(new Error(msg.error || 'Errore'), { code: msg.code }));
-  });
+function receive(msg) {
+  if (!msg) return;
+  if (msg.event) {
+    emit(msg.event, msg.data);
+    return;
+  }
+  const p = pending.get(msg.id);
+  if (!p) return;
+  pending.delete(msg.id);
+  if (msg.ok) p.resolve(msg.result);
+  else p.reject(Object.assign(new Error(msg.error || 'Errore'), { code: msg.code }));
 }
+
+if (webview) webview.addEventListener('message', (e) => receive(e.data));
+// L'app Android risponde chiamando window.__krNative.receive(messaggio).
+if (android) window.__krNative = { receive };
 
 function emit(event, data) {
   (listeners.get(event) || []).forEach((fn) => {
@@ -37,12 +41,23 @@ export function on(event, fn) {
 }
 
 export function call(method, args = {}) {
-  if (!webview) return shim(method, args);
+  if (!isNative) return shim(method, args);
   return new Promise((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve, reject });
-    webview.postMessage({ id, method, args });
+    if (webview) webview.postMessage({ id, method, args });
+    else android.postMessage(JSON.stringify({ id, method, args }));
   });
+}
+
+// fetch verso il proxy dell'app. Su Android la WebView non permette di leggere il corpo delle
+// richieste intercettate, quindi quelle che inviano dati passano dal ponte nativo.
+export async function hostFetch(url, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  if (!android || method === 'GET' || method === 'HEAD') return fetch(url, opts);
+  const r = await call('http', { method, path: url, headers: opts.headers || {}, body: opts.body ?? null });
+  const empty = [101, 204, 205, 304].includes(r.status);
+  return new Response(empty ? null : (r.body ?? ''), { status: r.status, headers: { 'Content-Type': r.contentType || 'application/json' } });
 }
 
 // ---------------------------------------------------------------- Ripiego per il browser (solo sviluppo)

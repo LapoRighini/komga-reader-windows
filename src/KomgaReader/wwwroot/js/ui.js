@@ -1,6 +1,7 @@
 // Componenti e utilità condivise dell'interfaccia.
 import { api, img, files } from './api.js';
 import { call, on } from './host.js';
+import { state, orderedLibraries, isLibraryPinned, setLibraryPinned, setLibraryOrder } from './state.js';
 
 // ---------------------------------------------------------------- Testo
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,6 +78,10 @@ const ICONS = {
   left: 'M15 18l-6-6 6-6',
   right: 'M9 18l6-6-6-6',
   down: 'M6 9l6 6 6-6',
+  up: 'M18 15l-6-6-6 6',
+  pin: 'M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+  pinOff: 'M12 17v5 M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89 M2 2l20 20 M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11',
+  menu: 'M4 6h16 M4 12h16 M4 18h16',
   close: 'M18 6 6 18 M6 6l12 12',
   maximize: 'M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3',
   minimize: 'M8 3v3a2 2 0 0 1-2 2H3 M21 8h-3a2 2 0 0 1-2-2V3 M3 16h3a2 2 0 0 1 2 2v3 M16 21v-3a2 2 0 0 1 2-2h3',
@@ -334,6 +339,61 @@ export function confirmDialog({ title, message, confirmLabel = 'Conferma', dange
   });
 }
 
+// ---------------------------------------------------------------- Librerie: riordina e blocca/sblocca
+export const libColor = (id) => {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 70% 62%)`;
+};
+
+// Pannello "Riordina" come in Komga: frecce per l'ordine, puntina per bloccare/sbloccare.
+// Ogni modifica è salvata subito (sul server, se Komga lo permette).
+export function openReorderLibraries() {
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop';
+  const render = () => {
+    const libs = orderedLibraries();
+    back.innerHTML = `<div class="modal reorder">
+      <h3>Riordina le librerie</h3>
+      <p>Le librerie sbloccate finiscono nel gruppo «Di più» del menu e non compaiono nella home né nelle viste di tutte le librerie.
+      ${state.librarySettingsOnServer ? 'Le modifiche valgono anche nell\'interfaccia web di Komga.' : 'Questo server Komga non salva le impostazioni dei client (serve la versione 1.20 o successiva): le modifiche valgono solo su questo dispositivo.'}</p>
+      <div class="reorder-list">${libs.map((l, i) => {
+        const pinned = isLibraryPinned(l.id);
+        return `<div class="reorder-row${pinned ? '' : ' unpinned'}">
+          <span class="lib-dot" style="background:${libColor(l.id)}"></span>
+          <span class="name">${esc(l.name)}${pinned ? '' : '<small>in «Di più»</small>'}</span>
+          <button class="icon-btn sm" data-move="${i},-1" ${i === 0 ? 'disabled' : ''} title="Sposta su">${icon('up')}</button>
+          <button class="icon-btn sm" data-move="${i},1" ${i === libs.length - 1 ? 'disabled' : ''} title="Sposta giù">${icon('down')}</button>
+          <button class="icon-btn sm pin${pinned ? ' on' : ''}" data-pin="${l.id}" title="${pinned ? 'Bloccata: clic per sbloccarla (sposta in «Di più»)' : 'Sbloccata: clic per bloccarla nel menu'}">${icon(pinned ? 'pin' : 'pinOff')}</button>
+        </div>`;
+      }).join('') || '<p>Nessuna libreria.</p>'}</div>
+      <div class="modal-actions"><button class="btn primary" data-close>Fatto</button></div>
+    </div>`;
+  };
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  back.addEventListener('click', (e) => {
+    if (e.target === back || e.target.closest('[data-close]')) return close();
+    const mv = e.target.closest('[data-move]');
+    if (mv) {
+      const [i, d] = mv.dataset.move.split(',').map(Number);
+      const ids = orderedLibraries().map((l) => l.id);
+      [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+      setLibraryOrder(ids);
+      render();
+      return;
+    }
+    const pin = e.target.closest('[data-pin]');
+    if (pin) {
+      setLibraryPinned(pin.dataset.pin, !isLibraryPinned(pin.dataset.pin));
+      render();
+    }
+  });
+  document.addEventListener('keydown', onKey, true);
+  render();
+  document.getElementById('layer-root').appendChild(back);
+}
+
 // ---------------------------------------------------------------- Download
 const downloads = new Map();
 
@@ -439,6 +499,8 @@ export function infiniteList({ container, sentinel, root, fetchPage, render, onT
     if (entries.some((e) => e.isIntersecting)) loadMore();
   }, { root, rootMargin: '900px 0px' });
   io.observe(sentinel);
+  // La prima pagina si carica subito: su schermi piccoli i segnaposto spingono il sentinella fuori vista.
+  loadMore();
 
   return {
     loadMore,

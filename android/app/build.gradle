@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Chiave di firma per la versione da distribuire: non è nella repository.
+// Percorso predefinito: <cartella utente>/Android/keystore/komga-reader.properties
+// (oppure la variabile d'ambiente KOMGA_KEYSTORE_PROPERTIES). Senza chiave si usa quella di debug.
+def keystoreProps = new Properties()
+def keystorePropsFile = file(System.getenv('KOMGA_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/Android/keystore/komga-reader.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'it.komgareader.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'it.komgareader.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '1.1.0'
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystoreProps['storeFile'] ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // L'interfaccia è la stessa della versione Windows.
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../src/KomgaReader/wwwroot']
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}

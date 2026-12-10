@@ -1,8 +1,8 @@
 // Avvio dell'applicazione, layout, navigazione e ricerca.
-import { api, img, setUnauthorizedHandler } from './api.js';
+import { api, img, setUnauthorizedHandler, setLibraryScope } from './api.js';
 import { call, on, isNative } from './host.js';
-import { state, prefs, loadPrefs } from './state.js';
-import { esc, icon, errorState, openMenu, toastError, toast, seriesTitle, bookTitle } from './ui.js';
+import { state, prefs, loadPrefs, pinnedLibraries, unpinnedLibraries, isLibraryPinned, setLibraryPinned, libraryScope, loadLibrarySettings } from './state.js';
+import { esc, icon, errorState, openMenu, closeMenu, toastError, toast, seriesTitle, bookTitle, openReorderLibraries, libColor } from './ui.js';
 import { go } from './actions.js';
 import {
   homeView, libraryView, seriesView, bookView, collectionsView, collectionView, readlistsView, readlistView,
@@ -54,6 +54,7 @@ async function route({ keepScroll = false } = {}) {
   if (reader) {
     const r = reader;
     reader = null;
+    call('setKeepAwake', { value: false }).catch(() => {});
     await r.close();
     $('reader-root').hidden = true;
     document.body.classList.remove('reading');
@@ -124,6 +125,7 @@ function openReader(bookId, query) {
   const root = $('reader-root');
   root.hidden = false;
   document.body.classList.add('reading');
+  call('setKeepAwake', { value: true }).catch(() => {}); // Android: lo schermo resta acceso durante la lettura
   reader = new Reader(root, {
     bookId,
     startPage: query.get('page') ? +query.get('page') : null,
@@ -143,13 +145,49 @@ function openReader(bookId, query) {
 }
 
 // ====================================================================== Layout
-const libColor = (id) => {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `hsl(${h} 70% 62%)`;
-};
+
+let moreOpen = false;
+
+const libLink = (l) => `<a class="nav-link" href="#/libraries/${l.id}" data-nav="lib-${l.id}" data-lib="${l.id}" title="${esc(l.name)}"><span class="lib-dot" style="background:${libColor(l.id)}"></span><span>${esc(l.name)}</span><button class="nav-more" data-lib-menu="${l.id}" title="Altre azioni">${icon('more')}</button></a>`;
+
+function libraryMenuItems(id) {
+  const lib = state.libraries.find((l) => l.id === id);
+  const pinned = isLibraryPinned(id);
+  return [
+    { title: lib?.name || '' },
+    pinned
+      ? { icon: 'eyeOff', label: 'Sblocca (sposta in «Di più»)', onClick: () => pinLibrary(id, false) }
+      : { icon: 'eye', label: 'Blocca (riporta tra le librerie)', onClick: () => pinLibrary(id, true) },
+    ...(state.isAdmin ? [{ icon: 'refresh', label: 'Scansiona i file della libreria', onClick: () => scanLibraries([id]) }] : []),
+    '-',
+    { icon: 'sort', label: 'Riordina le librerie…', onClick: openReorderLibraries },
+  ];
+}
+
+async function scanLibraries(ids) {
+  try {
+    await Promise.all(ids.map((id) => api.scanLibrary(id)));
+    toast({ type: 'ok', title: 'Scansione avviata', sub: ids.length > 1 ? 'Komga sta analizzando tutte le librerie' : `Komga sta analizzando “${state.libraries.find((l) => l.id === ids[0])?.name || ''}”` });
+  } catch (err) { toastError(err); }
+}
+
+function pinLibrary(id, pinned) {
+  const lib = state.libraries.find((l) => l.id === id);
+  if (!pinned) moreOpen = true;
+  setLibraryPinned(id, pinned);
+  toast({
+    type: 'ok',
+    title: pinned ? `“${lib?.name || 'Libreria'}” di nuovo tra le librerie` : `“${lib?.name || 'Libreria'}” spostata in «Di più»`,
+    sub: pinned ? '' : 'Non compare più nella home e nelle viste di tutte le librerie.',
+    action: { label: 'Annulla', fn: () => setLibraryPinned(id, !pinned) },
+  });
+}
 
 function renderSidebar() {
+  const pinned = pinnedLibraries();
+  const unpinned = unpinnedLibraries();
+  const current = parseHash().path.match(/^\/libraries\/([^/]+)$/)?.[1];
+  if (current && unpinned.some((l) => l.id === current)) moreOpen = true;
   const u = state.user || {};
   const initial = (u.email || '?')[0].toUpperCase();
   $('sidebar').innerHTML = `
@@ -157,8 +195,9 @@ function renderSidebar() {
     <nav class="nav">
       <a class="nav-link" href="#/" data-nav="home">${icon('home')}<span>Home</span></a>
       <a class="nav-link" href="#/libraries/all" data-nav="lib-all">${icon('library')}<span>Tutte le librerie</span></a>
-      <div class="nav-section">Librerie</div>
-      ${state.libraries.map((l) => `<a class="nav-link" href="#/libraries/${l.id}" data-nav="lib-${l.id}" title="${esc(l.name)}"><span class="lib-dot" style="background:${libColor(l.id)}"></span><span>${esc(l.name)}</span></a>`).join('') || '<div class="nav-link" style="opacity:.6">Nessuna libreria</div>'}
+      <div class="nav-section with-action">Librerie<button class="nav-more" id="libs-menu" title="Azioni sulle librerie">${icon('more')}</button></div>
+      ${pinned.map(libLink).join('') || `<div class="nav-note">${state.libraries.length ? 'Nessuna libreria appuntata' : 'Nessuna libreria'}</div>`}
+      ${unpinned.length ? `<details class="nav-group" id="nav-more-group" ${moreOpen ? 'open' : ''}><summary class="nav-link">${icon('down')}<span>Di più</span><span class="nav-count">${unpinned.length}</span></summary>${unpinned.map(libLink).join('')}</details>` : ''}
       <div class="nav-section">Raccolte</div>
       <a class="nav-link" href="#/collections" data-nav="collections">${icon('stack')}<span>Collezioni</span></a>
       <a class="nav-link" href="#/readlists" data-nav="readlists">${icon('list')}<span>Liste di lettura</span></a>
@@ -171,6 +210,22 @@ function renderSidebar() {
         ${icon('more')}
       </div>
     </div>`;
+  $('nav-more-group')?.addEventListener('toggle', (e) => { moreOpen = e.currentTarget.open; });
+  $('libs-menu').addEventListener('click', (e) => {
+    openMenu(e.currentTarget, [
+      { icon: 'sort', label: 'Riordina', onClick: openReorderLibraries },
+      ...(state.isAdmin && state.libraries.length ? [{ icon: 'refresh', label: 'Scansiona tutte le librerie', onClick: () => scanLibraries(state.libraries.map((l) => l.id)) }] : []),
+    ]);
+  });
+  $('sidebar').querySelectorAll('[data-lib-menu]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openMenu(b, libraryMenuItems(b.dataset.libMenu));
+  }));
+  $('sidebar').querySelectorAll('[data-lib]').forEach((a) => a.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openMenu({ x: e.clientX, y: e.clientY }, libraryMenuItems(a.dataset.lib));
+  }));
   $('user-chip').addEventListener('click', (e) => {
     openMenu(e.currentTarget, [
       { title: state.serverUrl },
@@ -182,6 +237,17 @@ function renderSidebar() {
       { icon: 'logout', label: 'Esci', danger: true, onClick: logout },
     ]);
   });
+}
+
+// Menu laterale a scomparsa sugli schermi stretti (telefono)
+function setDrawer(open) {
+  document.body.classList.toggle('drawer-open', open);
+  if (open && !document.querySelector('.drawer-backdrop')) {
+    const b = document.createElement('div');
+    b.className = 'drawer-backdrop';
+    b.addEventListener('click', () => setDrawer(false));
+    $('app').appendChild(b);
+  }
 }
 
 function updateNavActive(path) {
@@ -196,6 +262,7 @@ function updateNavActive(path) {
 
 function renderTopbar() {
   $('topbar').innerHTML = `
+    <button class="icon-btn menu-btn" id="menu-btn" title="Menu">${icon('menu')}</button>
     <button class="icon-btn" id="nav-back" title="Indietro (Alt+←)">${icon('back')}</button>
     <button class="icon-btn" id="nav-fwd" title="Avanti (Alt+→)">${icon('forward')}</button>
     <div class="search" id="search">
@@ -206,6 +273,7 @@ function renderTopbar() {
     </div>
     <div class="topbar-spacer"></div>
     <button class="icon-btn" id="refresh-btn" title="Aggiorna (F5)">${icon('refresh')}</button>`;
+  $('menu-btn').addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
   $('nav-back').addEventListener('click', goBack);
   $('nav-fwd').addEventListener('click', () => history.forward());
   $('refresh-btn').addEventListener('click', () => route({ keepScroll: true }));
@@ -215,6 +283,7 @@ function renderTopbar() {
 async function reloadLibraries() {
   try {
     state.libraries = (await api.libraries()).sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    await loadLibrarySettings();
     renderSidebar();
     updateNavActive(parseHash().path);
     route({ keepScroll: true });
@@ -249,10 +318,10 @@ function setupSearch() {
     pop.innerHTML = '<div class="search-empty"><div class="spinner" style="margin:auto"></div></div>';
     pop.hidden = false;
     const [series, books, cols, rls] = await Promise.all([
-      api.series({ search: q, size: 6, deleted: false }).catch(() => ({ content: [] })),
-      api.books({ search: q, size: 6, deleted: false }).catch(() => ({ content: [] })),
-      api.collections({ search: q, size: 3 }).catch(() => ({ content: [] })),
-      api.readlists({ search: q, size: 3 }).catch(() => ({ content: [] })),
+      api.series({ search: q, allLibraries: true, size: 6, deleted: false }).catch(() => ({ content: [] })),
+      api.books({ search: q, allLibraries: true, size: 6, deleted: false }).catch(() => ({ content: [] })),
+      api.collections({ search: q, allLibraries: true, size: 3 }).catch(() => ({ content: [] })),
+      api.readlists({ search: q, allLibraries: true, size: 3 }).catch(() => ({ content: [] })),
     ]);
     if (my !== searchSeq) return;
     const group = (title, list, fn) => (list.length ? `<div class="search-group"><h4>${title}</h4>${list.map(fn).join('')}</div>` : '');
@@ -315,6 +384,7 @@ async function enterApp(st) {
     showLogin(err.message);
     return;
   }
+  await loadLibrarySettings();
   $('login-root').hidden = true;
   $('login-root').innerHTML = '';
   $('app').hidden = false;
@@ -344,9 +414,35 @@ setUnauthorizedHandler(() => {
 });
 
 // ====================================================================== Eventi globali
-window.addEventListener('hashchange', () => route());
+window.addEventListener('hashchange', () => { setDrawer(false); route(); });
+// Tasto Indietro di Android: chiude prima menu e finestre, poi torna indietro nella cronologia.
+// Restituisce false quando non c'è più niente da chiudere (l'app va in secondo piano).
+window.__krBack = () => {
+  if (document.querySelector('#layer-root .menu')) { closeMenu(); return true; }
+  if (document.querySelector('#layer-root .modal-backdrop')) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return true;
+  }
+  if (document.body.classList.contains('drawer-open')) { setDrawer(false); return true; }
+  if (!$('login-root').hidden) return false;
+  if (reader) { reader.requestExit(); return true; }
+  if (!$('search-pop')?.hidden) { closeSearch(); return true; }
+  if (stack.length >= 2) { history.back(); return true; }
+  if (parseHash().path !== '/' && parseHash().path !== '') { go('#/'); return true; }
+  return false;
+};
+
+$('sidebar').addEventListener('click', (e) => {
+  if (e.target.closest('a[href]') && !e.target.closest('[data-lib-menu]')) setDrawer(false);
+});
 window.addEventListener('kr:refresh', () => { if (!reader) route({ keepScroll: true }); });
 window.addEventListener('kr:logout', logout);
+window.addEventListener('kr:libraries-changed', () => {
+  renderSidebar();
+  updateNavActive(parseHash().path);
+  if (!reader) route({ keepScroll: true });
+});
+setLibraryScope(libraryScope);
 window.addEventListener('kr:use-profile', async (e) => {
   try { enterApp(await call('useProfile', { id: e.detail })); } catch (err) { toastError(err); }
 });
@@ -379,6 +475,9 @@ on('fullscreen', (d) => {
   document.body.classList.toggle('fullscreen', !!d.value);
   reader?.onFullscreen(!!d.value);
 });
+
+// Android: l'app passa in secondo piano (potrebbe essere chiusa dal sistema): salva subito i progressi.
+on('app-background', () => { reader?.flush()?.catch?.(() => {}); });
 
 on('app-closing', async () => {
   try { await reader?.flush(); } catch { /* ignorato */ }
