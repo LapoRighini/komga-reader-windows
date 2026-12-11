@@ -443,7 +443,7 @@ RELEASE_NOTES = """## What's new
 """
 
 
-ASSET_RE = re.compile(r"KomgaReader\.(?:exe|apk)|komga-reader_[\d.]+_amd64\.deb|komga-reader-[\d.]+-\d+-x86_64\.pkg\.tar\.zst")
+ASSET_RE = re.compile(r"KomgaReader(?:-Setup)?\.exe|KomgaReader\.apk|komga-reader_[\d.]+_amd64\.deb|komga-reader-[\d.]+-\d+-x86_64\.pkg\.tar\.zst")
 
 
 def gh_release(host, variant):

@@ -6,17 +6,22 @@ The app's interface is in Italian; the labels quoted below are the ones you will
 
 ## Getting started
 
-**Windows**: download `KomgaReader.exe` from the repository's **Releases** page (or build it yourself, see below) and open it. It is a single file with nothing to install (the WebView2 engine already ships with Windows 11).
+**Windows** (10 version 1809 or later, 64-bit): from the repository's **Releases** page download either
+
+- `KomgaReader-Setup.exe`, the installer: it installs the app for your user only (no administrator password) in `%LOCALAPPDATA%\Programs\Komga Reader`, adds it to the Start menu and, if you want, to the desktop, and lets you remove it from «Impostazioni di Windows» → «App» → «App installate»
+- or `KomgaReader.exe`, a single file to open with nothing to install (keep it in a folder of yours, such as Documents)
+
+The WebView2 engine they use already ships with Windows 11 and recent Windows 10; if it is missing, the installer says so and offers Microsoft's download page. Windows may show a SmartScreen warning the first time, because the files are not signed: choose «Ulteriori informazioni» → «Esegui comunque» (More info → Run anyway).
 
 **Linux** (64-bit PC): download the package for your system from the **Releases** page and install it, then open «Komga Reader» from the applications menu (or run `komga-reader`):
 
 - **Debian 12 or later, Ubuntu 24.04 or later** and derivatives: `komga-reader_<version>_amd64.deb`
   ```sh
-  sudo apt install ./komga-reader_1.4.0_amd64.deb
+  sudo apt install ./komga-reader_1.5.0_amd64.deb
   ```
 - **Arch Linux** and derivatives: `komga-reader-<version>-1-x86_64.pkg.tar.zst`
   ```sh
-  sudo pacman -U komga-reader-1.4.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U komga-reader-1.5.0-1-x86_64.pkg.tar.zst
   ```
 
 The package installs what it needs (GTK 4 and WebKitGTK); .NET is built into the app.
@@ -62,13 +67,14 @@ Requests to Komf go through the app, like those to Komga, so there are no CORS p
 The app checks this repository's [Releases](https://github.com/Solaire97/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
 
 - a notice appears, and a dot marks «Impostazioni» (Settings) in the sidebar
-- «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader.exe`, `KomgaReader.apk` or Linux package
+- «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader-Setup.exe`, `KomgaReader.exe`, `KomgaReader.apk` or Linux package, whichever matches how the app was installed
 - before installing, the file is checked against the SHA-256 checksum that GitHub publishes for it: if it does not match, nothing is installed
-- **Windows**: «Riavvia e aggiorna» (Restart and update) replaces the exe in place and reopens the app on the new version. The exe must sit in a folder you can write to (Desktop, Documents, Downloads...); if it cannot be replaced, the app says so and shows the downloaded file
+- **Windows, installed with the installer**: «Riavvia e aggiorna» (Restart and update) closes the app and runs the new installer without questions (you only see its progress bar); it updates the app in the same folder and reopens it
+- **Windows, single `KomgaReader.exe`**: «Riavvia e aggiorna» replaces the exe in place and reopens the app on the new version. The exe must sit in a folder you can write to (Desktop, Documents, Downloads...); if it cannot be replaced, the app says so and shows the downloaded file
 - **Linux**: «Riavvia e aggiorna» (Restart and update) installs the new package with `apt` (Debian, Ubuntu) or `pacman` (Arch), asking for your administrator password in the system window (polkit), then reopens the app on the new version. This works when the app was installed from the `.deb` or Arch package
 - **Android**: «Installa» (Install) hands the APK to the Android installer, which asks for confirmation. The first time, Android asks you to allow Komga Reader to install apps («Consenti da questa fonte»); after you allow it and go back, the install continues by itself. When the update is done Android closes the app: open it again. Updates only install if the APK is signed with the same key as the installed app
 
-«Impostazioni» → «Informazioni» shows the installed version, checks on demand («Controlla ora»), and turns the startup check on or off («Controlla all'avvio»). «Salta questa versione» (Skip this version) stops the notice for that version. The check needs no account: it reads GitHub's public API (`/repos/.../releases/latest`).
+To check by hand, press «Controlla aggiornamenti» (Check for updates): it is in the «Aggiornamenti» (Updates) section at the top of «Impostazioni», in the user menu at the bottom of the sidebar, and at the bottom of the sign-in screen, so you can update even when the server cannot be reached. The «Aggiornamenti» section also shows the installed version and turns the startup check on or off («Controlla all'avvio»). «Salta questa versione» (Skip this version) stops the notice for that version. The check needs no account: it reads GitHub's public API (`/repos/.../releases/latest`).
 
 ### On phones and tablets
 
@@ -100,6 +106,7 @@ The app checks this repository's [Releases](https://github.com/Solaire97/komga-r
 **Windows**
 - Settings and saved servers: `%APPDATA%\KomgaReader\settings.json`
 - Cover cache, log (`app.log`) and web engine data: `%LOCALAPPDATA%\KomgaReader`
+- Uninstalling asks whether to delete these as well; by default they stay, so a reinstall finds your servers again
 
 **Linux**
 - Settings and saved servers: `~/.config/komga-reader/settings.json`
@@ -111,13 +118,21 @@ The app checks this repository's [Releases](https://github.com/Solaire97/komga-r
 
 ### Windows
 
-Requires the .NET SDK 10 or later:
+Requires the .NET SDK 10 or later and, for the installer, [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-setup.ps1
+```
+
+This creates `dist\KomgaReader.exe` (the single exe) and `dist\KomgaReader-Setup.exe` (the installer, from `packaging\windows\KomgaReader.iss`). Only the exe, without Inno Setup:
 
 ```powershell
 dotnet publish src\KomgaReader -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
 ```
 
-The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. The code shared by the Windows and Linux apps (connection to Komga and Komf, proxy, settings, credentials, updates) is in `src\KomgaReader.Core`; `src\KomgaReader` is the Windows window (WPF + WebView2). `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`, and, with `--release-dir <folder> --release-tag v1.4.1`, as a fake GitHub release serving the `KomgaReader.exe`, `KomgaReader.apk` and Linux packages in that folder (`/gh/releases/latest`), for testing updates: point the Windows or Linux app at it with the `KOMGA_UPDATE_URL` environment variable.
+The installer also puts a `package-kind` file (containing `setup`) next to the exe: that is how the app knows to update itself with the new installer rather than by replacing the exe. To update, the app runs it with `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1 /WAITPID=<pid>`: the installer waits for the app to close, updates it and reopens it.
+
+The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. The code shared by the Windows and Linux apps (connection to Komga and Komf, proxy, settings, credentials, updates) is in `src\KomgaReader.Core`; `src\KomgaReader` is the Windows window (WPF + WebView2). `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`, and, with `--release-dir <folder> --release-tag v1.5.1`, as a fake GitHub release serving the `KomgaReader-Setup.exe`, `KomgaReader.exe`, `KomgaReader.apk` and Linux packages in that folder (`/gh/releases/latest`), for testing updates: point the Windows or Linux app at it with the `KOMGA_UPDATE_URL` environment variable.
 
 ### Linux
 
@@ -131,7 +146,7 @@ The result is in `dist\linux`: `komga-reader_<version>_amd64.deb`, `komga-reader
 
 ### Publishing a release
 
-Create a GitHub release whose tag is the version (for example `v1.4.1`, matching `<Version>` in `KomgaReader.csproj` and `KomgaReader.Linux.csproj`, and `versionName` in `android/app/build.gradle`, with `versionCode` increased) and attach files named exactly `KomgaReader.exe`, `KomgaReader.apk`, `komga-reader_<version>_amd64.deb` and `komga-reader-<version>-1-x86_64.pkg.tar.zst`. The apps pick up the release marked *Latest*; pre-releases and drafts are ignored.
+Create a GitHub release whose tag is the version (for example `v1.5.1`, matching `<Version>` in `KomgaReader.csproj` and `KomgaReader.Linux.csproj`, and `versionName` in `android/app/build.gradle`, with `versionCode` increased) and attach files named exactly `KomgaReader-Setup.exe`, `KomgaReader.exe`, `KomgaReader.apk`, `komga-reader_<version>_amd64.deb` and `komga-reader-<version>-1-x86_64.pkg.tar.zst`. The apps pick up the release marked *Latest*; pre-releases and drafts are ignored.
 
 ### Android
 

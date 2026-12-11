@@ -2,7 +2,7 @@
 # Usa l'eseguibile già compilato (komga-reader-<versione>-linux-x64.tar.gz, creato da tools/build-linux.ps1):
 # copia l'archivio accanto a questo file e lancia "makepkg".
 pkgname=komga-reader
-pkgver=1.4.0
+pkgver=1.5.0
 pkgrel=1
 pkgdesc="Lettore per server Komga (fumetti, manga, ebook)"
 arch=('x86_64')

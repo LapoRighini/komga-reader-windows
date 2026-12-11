@@ -10,7 +10,7 @@ import {
 } from './views.js';
 import { Reader } from './reader.js';
 import { komfEnabled, autoIdentifyLibrary, resetLibraryMetadata } from './komf.js';
-import { startAutoChecks, updateAvailable } from './update.js';
+import { startAutoChecks, updateAvailable, updatesSupported, latestVersion, checkForUpdates, openUpdateDialog } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const mainEl = () => $('main');
@@ -239,6 +239,9 @@ function renderSidebar() {
     openMenu(e.currentTarget, [
       { title: state.serverUrl },
       { icon: 'settings', label: 'Impostazioni', onClick: () => go('#/settings') },
+      ...(updatesSupported() ? [updateAvailable()
+        ? { icon: 'upgrade', label: `Aggiorna alla versione ${latestVersion()}`, onClick: openUpdateDialog }
+        : { icon: 'upgrade', label: 'Controlla aggiornamenti', onClick: () => checkForUpdates() }] : []),
       { icon: 'external', label: 'Apri Komga nel browser', onClick: () => call('openServer') },
       { icon: 'refresh', label: 'Ricarica librerie', onClick: reloadLibraries },
       '-',

@@ -9,10 +9,13 @@ namespace KomgaReader.Services;
 /// <summary>
 /// Aggiornamenti automatici dalle release pubbliche della repository su GitHub. Il file scaricato finisce nella
 /// cartella "updates" dei dati dell'app e viene verificato con l'impronta SHA-256 pubblicata da GitHub.
-/// Windows: l'exe in uso viene rinominato in "*.old" (Windows lo permette anche mentre gira), il nuovo prende il suo
-/// posto e viene avviato; all'avvio successivo i file "*.old" vengono cancellati.
+/// Windows, exe singolo: l'exe in uso viene rinominato in "*.old" (Windows lo permette anche mentre gira), il nuovo
+/// prende il suo posto e viene avviato; all'avvio successivo i file "*.old" vengono cancellati.
+/// Windows, installato con KomgaReader-Setup.exe: viene avviato il nuovo installer in modalità silenziosa, che aspetta
+/// la chiusura dell'app, la aggiorna e la riapre.
 /// Linux: il pacchetto (.deb o Arch) viene installato con apt o pacman, chiedendo la password di amministratore con
-/// pkexec (polkit); poi l'app si riavvia. Il tipo di pacchetto è scritto nel file "package-kind" accanto all'eseguibile.
+/// pkexec (polkit); poi l'app si riavvia.
+/// Il tipo di installazione è scritto nel file "package-kind" accanto all'eseguibile ("setup", "deb" o "arch").
 /// </summary>
 public static class Updater
 {
@@ -29,7 +32,10 @@ public static class Updater
 
     private static string UpdatesDir => Path.Combine(Paths.LocalDataDir, "updates");
 
-    /// <summary>"exe" su Windows; su Linux "deb" o "arch" se l'app è installata da un pacchetto, altrimenti null.</summary>
+    /// <summary>
+    /// Windows: "setup" se installata con l'installer, altrimenti "exe" (exe singolo).
+    /// Linux: "deb" o "arch" se installata da un pacchetto, altrimenti null (niente aggiornamenti automatici).
+    /// </summary>
     public static string? PackageKind { get; } = DetectPackageKind();
 
     /// <summary>L'app può aggiornarsi da sola (su Linux solo se installata da un pacchetto).</summary>
@@ -37,23 +43,25 @@ public static class Updater
 
     private static string? DetectPackageKind()
     {
-        if (OperatingSystem.IsWindows()) return "exe";
+        string kind;
         try
         {
             var file = Path.Combine(AppContext.BaseDirectory, "package-kind");
-            var kind = File.Exists(file) ? File.ReadAllText(file).Trim() : "";
-            return kind is "deb" or "arch" ? kind : null;
+            kind = File.Exists(file) ? File.ReadAllText(file).Trim() : "";
         }
         catch
         {
-            return null;
+            kind = "";
         }
+        if (OperatingSystem.IsWindows()) return kind == "setup" ? "setup" : "exe";
+        return kind is "deb" or "arch" ? kind : null;
     }
 
     /// <summary>Il file della release adatto a questa installazione.</summary>
     private static bool IsOurAsset(string name) => PackageKind switch
     {
         "exe" => name == "KomgaReader.exe",
+        "setup" => name == "KomgaReader-Setup.exe",
         "deb" => name.StartsWith("komga-reader_", StringComparison.Ordinal) && name.EndsWith("_amd64.deb", StringComparison.Ordinal),
         "arch" => name.StartsWith("komga-reader-", StringComparison.Ordinal) && name.EndsWith("-x86_64.pkg.tar.zst", StringComparison.Ordinal),
         _ => false,
@@ -63,6 +71,7 @@ public static class Updater
     {
         "deb" => $"komga-reader_{version}_amd64.deb",
         "arch" => $"komga-reader-{version}-x86_64.pkg.tar.zst",
+        "setup" => $"KomgaReader-Setup-{version}.exe",
         _ => $"KomgaReader-{version}.exe",
     };
 
@@ -226,8 +235,33 @@ public static class Updater
     /// </summary>
     public static async Task ApplyAsync(string downloaded)
     {
-        if (OperatingSystem.IsWindows()) ApplyWindows(downloaded);
+        if (PackageKind == "setup") ApplySetup(downloaded);
+        else if (OperatingSystem.IsWindows()) ApplyWindows(downloaded);
         else await ApplyLinuxAsync(downloaded);
+    }
+
+    /// <summary>
+    /// Avvia il nuovo installer senza domande: aspetta che questa app si chiuda (/WAITPID), la aggiorna nella stessa
+    /// cartella e la riapre (/RELAUNCH=1). Il registro dell'installazione finisce in setup.log nei dati dell'app.
+    /// </summary>
+    private static void ApplySetup(string setup)
+    {
+        var psi = new ProcessStartInfo(setup) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(setup)! };
+        foreach (var arg in new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1" })
+        {
+            psi.ArgumentList.Add(arg);
+        }
+        psi.ArgumentList.Add($"/WAITPID={Environment.ProcessId}");
+        psi.ArgumentList.Add("/LOG=" + Path.Combine(Paths.LocalDataDir, "setup.log"));
+        try
+        {
+            Process.Start(psi);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            throw new ConnectException("Impossibile avviare l'installer: " + ex.Message);
+        }
+        Log.Info("Installer avviato, chiusura per l'aggiornamento");
     }
 
     private static void ApplyWindows(string downloaded)

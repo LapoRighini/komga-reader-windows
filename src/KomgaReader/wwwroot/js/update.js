@@ -9,13 +9,14 @@ export const RELEASES_URL = 'https://github.com/Solaire97/komga-reader-windows/r
 // Su Linux solo se l'app è installata dal pacchetto .deb o Arch.
 export const updatesSupported = () => isNative && state.host?.updates !== false;
 
-const u = { info: null, checking: null, downloading: false, ready: false, progress: null, error: '', path: '' };
+const u = { info: null, checking: null, checkedAt: null, downloading: false, ready: false, progress: null, error: '', path: '' };
 let progressToast = null;
 let noticeToast = null;
 let notified = '';
 
 const changed = () => window.dispatchEvent(new CustomEvent('kr:update-changed'));
 export const updateAvailable = () => !!u.info?.available && u.info.latest !== prefs.skipVersion;
+export const latestVersion = () => u.info?.latest || '';
 const installLabel = () => (platform === 'android' ? 'Installa' : 'Riavvia e aggiorna');
 
 export function checkForUpdates({ silent = false } = {}) {
@@ -25,6 +26,7 @@ export function checkForUpdates({ silent = false } = {}) {
   u.checking = call('checkUpdate').then((info) => {
     u.info = info;
     u.ready = !!info?.ready;
+    u.checkedAt = new Date();
     if (!silent && info && !info.available) toast({ type: 'ok', title: 'Hai l\'ultima versione', sub: `Komga Reader ${info.current}` });
     if (!silent && info?.available) openUpdateDialog();
     return info;
@@ -133,6 +135,28 @@ on('update-install-result', (d) => {
   toast({ type: d?.cancelled ? 'info' : 'error', title: d?.cancelled ? 'Aggiornamento annullato' : 'Installazione non riuscita', sub: d?.message || '', timeout: 9000 });
 });
 
+// ---------------------------------------------------------------- Schermata di accesso
+// Le impostazioni si aprono solo dopo l'accesso: qui si può controllare anche se il server non risponde.
+export function bindLoginUpdate(el) {
+  if (!el) return;
+  const render = () => {
+    if (!el.isConnected) { window.removeEventListener('kr:update-changed', render); return; }
+    const version = `Komga Reader ${esc(state.host?.version || '')}`;
+    if (!updatesSupported()) { el.innerHTML = version; return; }
+    el.innerHTML = updateAvailable()
+      ? `${version} · <button type="button" class="link-btn new" data-lu="notes">${icon('upgrade')}È disponibile la ${esc(u.info.latest)}</button>`
+      : `${version} · <button type="button" class="link-btn" data-lu="check"${u.checking ? ' disabled' : ''}>${u.checking ? '<span class="spinner"></span>Controllo…' : `${icon('refresh')}Controlla aggiornamenti`}</button>`;
+  };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lu]');
+    if (!b) return;
+    if (b.dataset.lu === 'notes') openUpdateDialog();
+    else checkForUpdates();
+  });
+  window.addEventListener('kr:update-changed', render);
+  render();
+}
+
 // ---------------------------------------------------------------- Note di rilascio (Markdown essenziale)
 function inline(s) {
   return esc(s)
@@ -215,14 +239,24 @@ export function openUpdateDialog() {
 }
 
 // ---------------------------------------------------------------- Impostazioni
-export function updateSettingsRows(tog) {
+export function updateSettingsCard(tog) {
+  const version = esc(state.host?.version || '');
   if (!updatesSupported()) {
-    return `<div class="set-row"><div class="label"><b>Aggiornamenti</b><small>Gli aggiornamenti automatici funzionano nelle app per Windows e Android e nei pacchetti per Debian e Arch. Le versioni sono sulla <a href="#" data-extlink="${RELEASES_URL}" style="color:var(--accent)">pagina delle release</a>.</small></div></div>`;
+    return `
+    <div class="set-card">
+      <h3>${icon('upgrade')}Aggiornamenti</h3>
+      <div class="set-row"><div class="label"><b>Komga Reader ${version}</b><small>Gli aggiornamenti automatici funzionano nelle app per Windows e Android e nei pacchetti per Debian e Arch. Le versioni sono sulla <a href="#" data-extlink="${RELEASES_URL}" style="color:var(--accent)">pagina delle release</a>.</small></div></div>
+    </div>`;
   }
   return `
-    <div class="set-row"><div class="label"><b>Aggiornamenti</b><small class="upd-status" id="upd-status"></small></div><div class="upd-actions" id="upd-actions"></div></div>
-    <div class="set-row"><div class="label"><b>Controlla all'avvio</b><small>Avvisa quando esce una nuova versione su GitHub</small></div>${tog('autoUpdate', prefs.autoUpdate)}</div>`;
+    <div class="set-card" id="updates">
+      <h3>${icon('upgrade')}Aggiornamenti</h3>
+      <div class="set-row"><div class="label"><b>Komga Reader ${version}</b><small class="upd-status" id="upd-status"></small></div><div class="upd-actions" id="upd-actions"></div></div>
+      <div class="set-row"><div class="label"><b>Controlla all'avvio</b><small>Avvisa quando esce una nuova versione su GitHub</small></div>${tog('autoUpdate', prefs.autoUpdate)}</div>
+    </div>`;
 }
+
+const checkedAt = () => (u.checkedAt ? ` · controllato alle ${u.checkedAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : '');
 
 export function bindUpdateSettings(el) {
   const statusEl = el.querySelector('#upd-status');
@@ -252,11 +286,14 @@ export function bindUpdateSettings(el) {
     } else if (u.error) {
       status = `<span class="dot bad"></span>${esc(u.error)}`;
     } else if (info) {
-      status = `<span class="dot ok"></span>Hai l'ultima versione (${esc(info.current)})`;
+      status = `<span class="dot ok"></span>Hai l'ultima versione${checkedAt()}`;
     } else {
       status = 'Non ancora controllato';
     }
-    if (!u.checking && !u.downloading) actions += `<button class="btn sm" data-u="check">${icon('refresh')}Controlla ora</button>`;
+    // Il pulsante resta sempre al suo posto (disattivato durante il controllo), tranne durante il download.
+    if (!u.downloading) {
+      actions += `<button class="btn sm${info?.available ? '' : ' primary'}" data-u="check"${u.checking ? ' disabled' : ''}>${icon('refresh')}Controlla aggiornamenti</button>`;
+    }
     statusEl.innerHTML = status;
     actionsEl.innerHTML = actions;
   };

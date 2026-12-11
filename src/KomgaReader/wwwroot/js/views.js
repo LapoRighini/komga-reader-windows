@@ -9,7 +9,7 @@ import {
 } from './ui.js';
 import { readBook, readSeries, markBook, markSeries, pickBookToRead, openBookMenu, openSeriesMenu, go } from './actions.js';
 import { komfSettingsCard, bindKomfSettings } from './komf.js';
-import { updateSettingsRows, bindUpdateSettings } from './update.js';
+import { updateSettingsCard, bindUpdateSettings, bindLoginUpdate, RELEASES_URL } from './update.js';
 
 const PAGE_SIZE = 60;
 const main = () => document.getElementById('main');
@@ -542,6 +542,8 @@ export async function settingsView(el, params, ctx) {
   el.innerHTML = `
   <div class="page-head"><div class="grow"><div class="eyebrow">Preferenze</div><h1>Impostazioni</h1></div></div>
   <div class="settings">
+    ${updateSettingsCard(tog)}
+
     <div class="set-card">
       <h3>${icon('palette')}Aspetto</h3>
       ${row('Colore principale', 'Il colore d\'accento di tutta l\'interfaccia', `<div class="swatches">${Object.entries(ACCENTS).map(([k, [a, b, n]]) => `<button class="swatch${prefs.accent === k ? ' on' : ''}" data-accent="${k}" title="${n}" style="background:linear-gradient(135deg,${a},${b})"></button>`).join('')}</div>`)}
@@ -606,8 +608,7 @@ export async function settingsView(el, params, ctx) {
 
     <div class="set-card">
       <h3>${icon('info')}Informazioni</h3>
-      ${row('Komga Reader', `Versione ${esc(state.host?.version || '')} · lettore desktop per server <a href="#" data-extlink="https://komga.org" style="color:var(--accent)">Komga</a>`, '')}
-      ${updateSettingsRows(tog)}
+      ${row('Komga Reader', `Versione ${esc(state.host?.version || '')} · lettore per server <a href="#" data-extlink="https://komga.org" style="color:var(--accent)">Komga</a> · <a href="#" data-extlink="${RELEASES_URL}" style="color:var(--accent)">pagina delle release</a>`, '')}
     </div>
   </div>`;
 
@@ -733,10 +734,12 @@ export function renderLogin(root, { host, onConnected, prefill = null, error = '
               </div>
             </form>
           `}
+          <div class="login-foot" id="login-upd"></div>
         </div>
       </div>
     </div>`;
 
+    bindLoginUpdate(root.querySelector('#login-upd'));
     root.querySelectorAll('[data-profile]').forEach((p) => p.addEventListener('click', async (e) => {
       if (e.target.closest('[data-del]')) return;
       const id = p.dataset.profile;

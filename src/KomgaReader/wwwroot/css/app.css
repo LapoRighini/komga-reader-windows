@@ -410,6 +410,13 @@ a.chip:hover, button.chip:hover { background: rgba(255,255,255,.1); color: var(-
 .feature .icon { color: var(--accent); margin-top: 2px; }
 .feature b { color: var(--text); display: block; font-size: 14px; }
 .login-form { padding: 40px; }
+.login-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; }
+.link-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.link-btn:hover:not(:disabled) { color: var(--accent); }
+.link-btn.new { color: var(--accent); font-weight: 600; }
+.link-btn:disabled { cursor: default; opacity: .75; }
+.link-btn .icon { width: 14px; height: 14px; }
+.link-btn .spinner { width: 12px; height: 12px; border-width: 2px; }
 .login-form h2 { font-size: 22px; margin-bottom: 4px; }
 .login-form .sub { color: var(--text-2); margin-bottom: 24px; }
 .field { display: grid; gap: 7px; margin-bottom: 16px; }

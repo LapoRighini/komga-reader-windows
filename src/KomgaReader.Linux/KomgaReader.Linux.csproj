@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>KomgaReader.Linux</RootNamespace>
     <AssemblyName>komga-reader</AssemblyName>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <Product>Komga Reader</Product>
     <Description>Lettore per server Komga</Description>
     <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
