@@ -1,14 +1,15 @@
-// Ponte verso l'applicazione nativa: Windows (WPF + WebView2) o Android (WebView).
+// Ponte verso l'applicazione nativa: Windows (WPF + WebView2), Linux (GTK + WebKitGTK) o Android (WebView).
 // Se la pagina gira in un normale browser (sviluppo con il server finto) usa un'implementazione di ripiego.
 
 const webview = window.chrome?.webview;
 const android = window.KomgaAndroid;
+const linux = window.webkit?.messageHandlers?.kr;
 const pending = new Map();
 const listeners = new Map();
 let seq = 0;
 
-export const isNative = !!(webview || android);
-export const platform = webview ? 'windows' : android ? 'android' : 'browser';
+export const isNative = !!(webview || android || linux);
+export const platform = webview ? 'windows' : android ? 'android' : linux ? 'linux' : 'browser';
 document.documentElement.dataset.platform = platform;
 
 function receive(msg) {
@@ -25,8 +26,8 @@ function receive(msg) {
 }
 
 if (webview) webview.addEventListener('message', (e) => receive(e.data));
-// L'app Android risponde chiamando window.__krNative.receive(messaggio).
-if (android) window.__krNative = { receive };
+// Le app Android e Linux rispondono chiamando window.__krNative.receive(messaggio).
+if (android || linux) window.__krNative = { receive };
 
 function emit(event, data) {
   (listeners.get(event) || []).forEach((fn) => {
@@ -46,15 +47,15 @@ export function call(method, args = {}) {
     const id = ++seq;
     pending.set(id, { resolve, reject });
     if (webview) webview.postMessage({ id, method, args });
-    else android.postMessage(JSON.stringify({ id, method, args }));
+    else (android || linux).postMessage(JSON.stringify({ id, method, args }));
   });
 }
 
-// fetch verso il proxy dell'app. Su Android la WebView non permette di leggere il corpo delle
-// richieste intercettate, quindi quelle che inviano dati passano dal ponte nativo.
+// fetch verso il proxy dell'app. Su Android (e per sicurezza su Linux) il motore web non passa sempre il corpo
+// delle richieste intercettate, quindi quelle che inviano dati passano dal ponte nativo.
 export async function hostFetch(url, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
-  if (!android || method === 'GET' || method === 'HEAD') return fetch(url, opts);
+  if (!(android || linux) || method === 'GET' || method === 'HEAD') return fetch(url, opts);
   const r = await call('http', { method, path: url, headers: opts.headers || {}, body: opts.body ?? null });
   const empty = [101, 204, 205, 304].includes(r.status);
   return new Response(empty ? null : (r.body ?? ''), { status: r.status, headers: { 'Content-Type': r.contentType || 'application/json' } });

@@ -1,11 +1,13 @@
-// Aggiornamenti automatici: l'app legge l'ultima release pubblica su GitHub, scarica il nuovo exe o APK,
-// ne verifica l'impronta SHA-256 e lo installa (Windows: sostituisce l'exe e riavvia; Android: installer di sistema).
+// Aggiornamenti automatici: l'app legge l'ultima release pubblica su GitHub, scarica il nuovo exe, APK o pacchetto,
+// ne verifica l'impronta SHA-256 e lo installa (Windows: sostituisce l'exe e riavvia; Android: installer di sistema;
+// Linux: apt o pacman con la password di amministratore, poi riavvia).
 import { call, on, isNative, platform } from './host.js';
-import { prefs, savePrefs } from './state.js';
+import { prefs, savePrefs, state } from './state.js';
 import { esc, icon, toast, fmtBytes, fmtDate } from './ui.js';
 
 export const RELEASES_URL = 'https://github.com/LapoRighini/komga-reader-windows/releases';
-export const updatesSupported = () => isNative;
+// Su Linux solo se l'app è installata dal pacchetto .deb o Arch.
+export const updatesSupported = () => isNative && state.host?.updates !== false;
 
 const u = { info: null, checking: null, downloading: false, ready: false, progress: null, error: '', path: '' };
 let progressToast = null;
@@ -90,8 +92,13 @@ export async function downloadUpdate() {
 }
 
 export async function installUpdate() {
+  let wait = null;
+  if (platform === 'linux') {
+    wait = toast({ iconName: 'spinner', title: 'Installazione…', sub: 'Inserisci la password di amministratore, se richiesta.', sticky: true });
+  }
   try {
     const r = await call('installUpdate');
+    wait?.close();
     if (r?.needsPermission) {
       toast({
         iconName: 'info', title: 'Consenti l\'installazione', timeout: 14000,
@@ -103,9 +110,10 @@ export async function installUpdate() {
       toast({ iconName: 'spinner', title: 'Riavvio in corso…', sub: 'Komga Reader si chiude e si riapre con la nuova versione.', sticky: true });
     }
   } catch (err) {
+    wait?.close();
     toast({
       type: 'error', title: 'Installazione non riuscita', sub: err.message, timeout: 12000,
-      action: u.path && platform === 'windows' ? { label: 'Mostra file', fn: () => call('showInFolder', { path: u.path }) } : undefined,
+      action: u.path && platform !== 'android' ? { label: 'Mostra file', fn: () => call('showInFolder', { path: u.path }) } : undefined,
     });
   }
 }
@@ -209,7 +217,7 @@ export function openUpdateDialog() {
 // ---------------------------------------------------------------- Impostazioni
 export function updateSettingsRows(tog) {
   if (!updatesSupported()) {
-    return `<div class="set-row"><div class="label"><b>Aggiornamenti</b><small>Gli aggiornamenti automatici funzionano nelle app per Windows e Android. Le versioni sono sulla <a href="#" data-extlink="${RELEASES_URL}" style="color:var(--accent)">pagina delle release</a>.</small></div></div>`;
+    return `<div class="set-row"><div class="label"><b>Aggiornamenti</b><small>Gli aggiornamenti automatici funzionano nelle app per Windows e Android e nei pacchetti per Debian e Arch. Le versioni sono sulla <a href="#" data-extlink="${RELEASES_URL}" style="color:var(--accent)">pagina delle release</a>.</small></div></div>`;
   }
   return `
     <div class="set-row"><div class="label"><b>Aggiornamenti</b><small class="upd-status" id="upd-status"></small></div><div class="upd-actions" id="upd-actions"></div></div>

@@ -1,6 +1,6 @@
-# Komga Reader for Windows and Android
+# Komga Reader for Windows, Linux and Android
 
-An app for browsing and reading comics, manga, webtoons and EPUB books from a [Komga](https://komga.org) server, on Windows PCs and on Android phones and tablets. It can also work with [Komf](https://github.com/Snd-R/komf) to fetch series metadata automatically.
+An app for browsing and reading comics, manga, webtoons and EPUB books from a [Komga](https://komga.org) server, on Windows and Linux PCs (Debian, Ubuntu, Arch) and on Android phones and tablets. It can also work with [Komf](https://github.com/Snd-R/komf) to fetch series metadata automatically.
 
 The app's interface is in Italian; the labels quoted below are the ones you will see on screen, with their English meaning.
 
@@ -8,15 +8,28 @@ The app's interface is in Italian; the labels quoted below are the ones you will
 
 **Windows**: download `KomgaReader.exe` from the repository's **Releases** page (or build it yourself, see below) and open it. It is a single file with nothing to install (the WebView2 engine already ships with Windows 11).
 
+**Linux** (64-bit PC): download the package for your system from the **Releases** page and install it, then open «Komga Reader» from the applications menu (or run `komga-reader`):
+
+- **Debian 12 or later, Ubuntu 24.04 or later** and derivatives: `komga-reader_<version>_amd64.deb`
+  ```sh
+  sudo apt install ./komga-reader_1.4.0_amd64.deb
+  ```
+- **Arch Linux** and derivatives: `komga-reader-<version>-1-x86_64.pkg.tar.zst`
+  ```sh
+  sudo pacman -U komga-reader-1.4.0-1-x86_64.pkg.tar.zst
+  ```
+
+The package installs what it needs (GTK 4 and WebKitGTK); .NET is built into the app.
+
 **Android** (8.0 or later): download `KomgaReader.apk` from the **Releases** page on your phone and open it. The first time, Android asks you to allow installs from that source (your browser or Files app).
 
-You only need to download it once: from version 1.3.0 the app updates itself (see [Automatic updates](#automatic-updates)).
+You only need to download it once: the app updates itself (from version 1.3.0 on Windows and Android, from 1.4.0 on Linux; see [Automatic updates](#automatic-updates)).
 
 On first launch, enter:
 - the **server address**, for example `http://192.168.1.10:25600` (the `http://` part is optional)
 - the **email and password** of your Komga account, or an **API key** (Komga → Account → API keys)
 
-Credentials are stored encrypted: on Windows with your user account (DPAPI), on Android with the device Keystore. You can save several servers and switch between them from the user menu at the bottom of the sidebar.
+Credentials are stored encrypted: on Windows with your user account (DPAPI), on Android with the device Keystore, on Linux in the system keyring (GNOME Keyring, KWallet… through `secret-tool`) or, if there is none, encrypted with a key kept in a file that only your user can read. You can save several servers and switch between them from the user menu at the bottom of the sidebar.
 
 ## Features
 
@@ -46,12 +59,13 @@ Requests to Komf go through the app, like those to Komga, so there are no CORS p
 
 ### Automatic updates
 
-From version 1.3.0 the app checks this repository's [Releases](https://github.com/LapoRighini/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
+The app checks this repository's [Releases](https://github.com/LapoRighini/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
 
 - a notice appears, and a dot marks «Impostazioni» (Settings) in the sidebar
-- «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader.exe` or `KomgaReader.apk`
+- «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader.exe`, `KomgaReader.apk` or Linux package
 - before installing, the file is checked against the SHA-256 checksum that GitHub publishes for it: if it does not match, nothing is installed
 - **Windows**: «Riavvia e aggiorna» (Restart and update) replaces the exe in place and reopens the app on the new version. The exe must sit in a folder you can write to (Desktop, Documents, Downloads...); if it cannot be replaced, the app says so and shows the downloaded file
+- **Linux**: «Riavvia e aggiorna» (Restart and update) installs the new package with `apt` (Debian, Ubuntu) or `pacman` (Arch), asking for your administrator password in the system window (polkit), then reopens the app on the new version. This works when the app was installed from the `.deb` or Arch package
 - **Android**: «Installa» (Install) hands the APK to the Android installer, which asks for confirmation. The first time, Android asks you to allow Komga Reader to install apps («Consenti da questa fonte»); after you allow it and go back, the install continues by itself. When the update is done Android closes the app: open it again. Updates only install if the APK is signed with the same key as the installed app
 
 «Impostazioni» → «Informazioni» shows the installed version, checks on demand («Controlla ora»), and turns the startup check on or off («Controlla all'avvio»). «Salta questa versione» (Skip this version) stops the notice for that version. The check needs no account: it reads GitHub's public API (`/repos/.../releases/latest`).
@@ -81,10 +95,17 @@ From version 1.3.0 the app checks this repository's [Releases](https://github.co
 | Enter | At the end of a volume, open the next one |
 | ? or H | All shortcuts |
 
-## App data (Windows)
+## App data
 
+**Windows**
 - Settings and saved servers: `%APPDATA%\KomgaReader\settings.json`
 - Cover cache, log (`app.log`) and web engine data: `%LOCALAPPDATA%\KomgaReader`
+
+**Linux**
+- Settings and saved servers: `~/.config/komga-reader/settings.json`
+- Log (`app.log`) and web engine data: `~/.local/share/komga-reader`
+- Cover cache: `~/.cache/komga-reader`
+- Downloads go straight to the `Komga` folder inside your Downloads folder
 
 ## Building
 
@@ -96,11 +117,21 @@ Requires the .NET SDK 10 or later:
 dotnet publish src\KomgaReader -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
 ```
 
-The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`, and, with `--release-dir <folder> --release-tag v1.3.1`, as a fake GitHub release serving the `KomgaReader.exe` and `KomgaReader.apk` in that folder (`/gh/releases/latest`), for testing updates: point the Windows app at it with the `KOMGA_UPDATE_URL` environment variable.
+The interface lives in `src\KomgaReader\wwwroot` (HTML, CSS and JavaScript) and is embedded in the executable. The code shared by the Windows and Linux apps (connection to Komga and Komf, proxy, settings, credentials, updates) is in `src\KomgaReader.Core`; `src\KomgaReader` is the Windows window (WPF + WebView2). `tools\MockKomga` contains a small fake Komga server with made-up data, used for testing (`python tools\MockKomga\mock_komga.py --port 25699`; user `demo@komga.local`, password `demo`). It also acts as a fake Komf, on the same port or on a separate one with `--komf-port 25701`, and, with `--release-dir <folder> --release-tag v1.4.1`, as a fake GitHub release serving the `KomgaReader.exe`, `KomgaReader.apk` and Linux packages in that folder (`/gh/releases/latest`), for testing updates: point the Windows or Linux app at it with the `KOMGA_UPDATE_URL` environment variable.
+
+### Linux
+
+The Linux app (`src\KomgaReader.Linux`) is a GTK 4 window with WebKitGTK 6.0 (through [GirCore](https://gircore.github.io)) around the same interface. On Windows, with the .NET SDK 10 and Docker Desktop, this builds both packages in `debian:trixie` and `archlinux` containers:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-linux.ps1
+```
+
+The result is in `dist\linux`: `komga-reader_<version>_amd64.deb`, `komga-reader-<version>-1-x86_64.pkg.tar.zst` and `komga-reader-<version>-linux-x64.tar.gz` (the program on its own, used by the PKGBUILD). On a Linux machine you can do the same by hand: `dotnet publish src/KomgaReader.Linux -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none`, then `packaging/linux/build-deb.sh` (Debian) or `makepkg` with `packaging/arch/PKGBUILD` (Arch). Never run `strip` on the executable: it is a .NET single-file bundle and would break.
 
 ### Publishing a release
 
-Create a GitHub release whose tag is the version (for example `v1.3.1`, matching `<Version>` in `KomgaReader.csproj` and `versionName` in `android/app/build.gradle`, with `versionCode` increased) and attach files named exactly `KomgaReader.exe` and `KomgaReader.apk`. The apps pick up the release marked *Latest*; pre-releases and drafts are ignored.
+Create a GitHub release whose tag is the version (for example `v1.4.1`, matching `<Version>` in `KomgaReader.csproj` and `KomgaReader.Linux.csproj`, and `versionName` in `android/app/build.gradle`, with `versionCode` increased) and attach files named exactly `KomgaReader.exe`, `KomgaReader.apk`, `komga-reader_<version>_amd64.deb` and `komga-reader-<version>-1-x86_64.pkg.tar.zst`. The apps pick up the release marked *Latest*; pre-releases and drafts are ignored.
 
 ### Android
 

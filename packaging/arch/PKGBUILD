@@ -1,0 +1,28 @@
+# Pacchetto Arch Linux di Komga Reader.
+# Usa l'eseguibile già compilato (komga-reader-<versione>-linux-x64.tar.gz, creato da tools/build-linux.ps1):
+# copia l'archivio accanto a questo file e lancia "makepkg".
+pkgname=komga-reader
+pkgver=1.4.0
+pkgrel=1
+pkgdesc="Lettore per server Komga (fumetti, manga, ebook)"
+arch=('x86_64')
+url="https://github.com/LapoRighini/komga-reader-windows"
+license=('LicenseRef-unknown')
+depends=('glibc' 'gcc-libs' 'gtk4' 'webkitgtk-6.0' 'openssl' 'ca-certificates')
+optdepends=('libsecret: salva le password nel portachiavi del sistema'
+            'polkit: installa gli aggiornamenti automatici')
+# L'eseguibile .NET "single file" non va passato a strip.
+options=('!strip' '!debug')
+source=("komga-reader-$pkgver-linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "komga-reader-$pkgver"
+  install -d "$pkgdir/usr/lib/komga-reader" "$pkgdir/usr/bin"
+  for f in lib/*; do install -m 755 "$f" "$pkgdir/usr/lib/komga-reader/"; done
+  echo arch > "$pkgdir/usr/lib/komga-reader/package-kind"
+  chmod 644 "$pkgdir/usr/lib/komga-reader/package-kind"
+  ln -s ../lib/komga-reader/komga-reader "$pkgdir/usr/bin/komga-reader"
+  install -Dm644 it.komgareader.KomgaReader.desktop "$pkgdir/usr/share/applications/it.komgareader.KomgaReader.desktop"
+  install -Dm644 it.komgareader.KomgaReader.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/it.komgareader.KomgaReader.png"
+}

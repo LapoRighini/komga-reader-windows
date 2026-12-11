@@ -47,7 +47,7 @@ public sealed class KomgaConnection : IDisposable
         }
 
         Client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("KomgaReader/1.0 (Windows)");
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd($"KomgaReader/1.0 ({AppPlatform.Display})");
     }
 
     /// <summary>Normalizza l'indirizzo inserito dall'utente (schema, slash finali, suffisso /api).</summary>

@@ -13,7 +13,8 @@ Ricerca: qualsiasi titolo dà 6 risultati, "zzz" nessuno. Identificazione automa
 trovato, "Ombre su Venezia" fallisce con un errore del sito.
 
 Con --release-dir fa anche da GitHub finto per gli aggiornamenti dell'app: /gh/releases/latest descrive una
-release (--release-tag) con i file KomgaReader.exe / KomgaReader.apk di quella cartella, scaricabili da
+release (--release-tag) con i file KomgaReader.exe / KomgaReader.apk / pacchetti Linux (.deb, .pkg.tar.zst) di
+quella cartella, scaricabili da
 /gh/download/<nome>. Varianti: /gh/bad/… (impronta SHA-256 sbagliata), /gh/none/… (nessuna release),
 /gh/limited/… (limite di richieste di GitHub). L'app va puntata lì con KOMGA_UPDATE_URL (Windows) o con
 il comando devUpdateSource (build di debug Android).
@@ -442,11 +443,14 @@ RELEASE_NOTES = """## What's new
 """
 
 
+ASSET_RE = re.compile(r"KomgaReader\.(?:exe|apk)|komga-reader_[\d.]+_amd64\.deb|komga-reader-[\d.]+-\d+-x86_64\.pkg\.tar\.zst")
+
+
 def gh_release(host, variant):
     assets = []
-    for name in ("KomgaReader.exe", "KomgaReader.apk"):
+    for name in sorted(os.listdir(RELEASE["dir"])):
         p = os.path.join(RELEASE["dir"], name)
-        if not os.path.isfile(p):
+        if not ASSET_RE.fullmatch(name) or not os.path.isfile(p):
             continue
         with open(p, "rb") as f:
             digest = hashlib.sha256(f.read()).hexdigest()
@@ -517,8 +521,8 @@ class Handler(BaseHTTPRequestHandler):
             if variant == "limited":
                 return self.send(403, {"message": "API rate limit exceeded"})
             return self.send(200, gh_release(self.headers.get("Host") or "127.0.0.1", variant))
-        m = re.fullmatch(r"/gh/download/(KomgaReader\.(?:exe|apk))", path)
-        if not m or not os.path.isfile(os.path.join(RELEASE["dir"], m.group(1))):
+        m = re.fullmatch(r"/gh/download/([^/]+)", path)
+        if not m or not ASSET_RE.fullmatch(m.group(1)) or not os.path.isfile(os.path.join(RELEASE["dir"], m.group(1))):
             return self.send(404, b"", "text/plain")
         p = os.path.join(RELEASE["dir"], m.group(1))
         self.send_response(200)
@@ -832,7 +836,7 @@ def main():
     ap.add_argument("--ui", default=None, help="cartella wwwroot da servire (test nel browser)")
     ap.add_argument("--require-auth", action="store_true")
     ap.add_argument("--komf-port", type=int, default=0, help="porta di un Komf finto separato (0 = nessuno)")
-    ap.add_argument("--release-dir", default=None, help="cartella con KomgaReader.exe/.apk per il GitHub finto")
+    ap.add_argument("--release-dir", default=None, help="cartella con KomgaReader.exe/.apk/.deb/.pkg.tar.zst per il GitHub finto")
     ap.add_argument("--release-tag", default="v1.3.1")
     a = ap.parse_args()
     RELEASE["dir"] = os.path.abspath(a.release_dir) if a.release_dir else None

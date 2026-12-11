@@ -11,13 +11,15 @@ const THEMES = {
   light: ['#ffffff', '#1d1d1f', 'Chiaro'],
 };
 const FONTS = {
-  serif: ['Georgia, "Palatino Linotype", "Book Antiqua", serif', 'Serif'],
-  sans: ['"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', 'Sans'],
-  mono: ['"Cascadia Mono", Consolas, monospace', 'Mono'],
+  serif: ['Georgia, "Palatino Linotype", "Book Antiqua", "Noto Serif", "DejaVu Serif", serif', 'Serif'],
+  sans: ['"Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", "DejaVu Sans", sans-serif', 'Sans'],
+  mono: ['"Cascadia Mono", Consolas, "Noto Sans Mono", "DejaVu Sans Mono", monospace', 'Mono'],
 };
 const DEVICE = platform === 'android'
   ? { id: 'komga-reader-android', name: 'Komga Reader (Android)' }
-  : { id: 'komga-reader-windows', name: 'Komga Reader (Windows)' };
+  : platform === 'linux'
+    ? { id: 'komga-reader-linux', name: 'Komga Reader (Linux)' }
+    : { id: 'komga-reader-windows', name: 'Komga Reader (Windows)' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const localPath = (href) => {

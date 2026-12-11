@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Komga Reader per Linux: finestra GTK 4 con WebKitGTK (API 6.0) e la stessa interfaccia delle altre versioni. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KomgaReader.Linux</RootNamespace>
+    <AssemblyName>komga-reader</AssemblyName>
+    <Version>1.4.0</Version>
+    <Product>Komga Reader</Product>
+    <Description>Lettore per server Komga</Description>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <!-- Niente dipendenza da libicu: i testi e le date li formatta l'interfaccia. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>it;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KomgaReader.Core\KomgaReader.Core.csproj" />
+    <PackageReference Include="GirCore.Gtk-4.0" Version="0.8.1" />
+    <PackageReference Include="GirCore.WebKit-6.0" Version="0.8.1" />
+  </ItemGroup>
+
+</Project>

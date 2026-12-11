@@ -684,7 +684,7 @@ export function renderLogin(root, { host, onConnected, prefill = null, error = '
           <div class="feature-list">
             <div class="feature">${icon('book')}<div><b>Lettore completo</b>Pagina singola, doppia pagina, webtoon e manga da destra a sinistra.</div></div>
             <div class="feature">${icon('refresh')}<div><b>Avanzamento sincronizzato</b>Riprendi dallo stesso punto su ogni dispositivo.</div></div>
-            <div class="feature">${icon('shield')}<div><b>Credenziali protette</b>${platform === 'android' ? 'Salvate cifrate con il Keystore di Android.' : 'Salvate cifrate con la protezione dati di Windows.'}</div></div>
+            <div class="feature">${icon('shield')}<div><b>Credenziali protette</b>${platform === 'android' ? 'Salvate cifrate con il Keystore di Android.' : platform === 'linux' ? 'Salvate nel portachiavi del sistema (o cifrate in un file solo tuo).' : 'Salvate cifrate con la protezione dati di Windows.'}</div></div>
           </div>
         </div>
         <div class="login-form">

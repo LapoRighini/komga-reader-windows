@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Interop;
@@ -10,41 +8,34 @@ using Microsoft.Web.WebView2.Core;
 
 namespace KomgaReader;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IHostPlatform
 {
     private static readonly string Version =
         typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
-    private readonly SettingsStore _settings = new();
-    private readonly ThumbnailCache _thumbs = new();
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _downloads = new();
+    private readonly AppController? _app;
     private readonly string? _devScript = Environment.GetEnvironmentVariable("KOMGA_DEVTEST");
     private readonly bool _devTools = Environment.GetEnvironmentVariable("KOMGA_DEVTOOLS") == "1";
 
     private RequestRouter? _router;
     private CoreWebView2? _core;
-    private KomgaConnection? _connection;
     private bool _fullscreen;
     private WindowState _prevState;
     private WindowStyle _prevStyle;
     private ResizeMode _prevResize;
     private bool _allowClose;
     private bool _devScriptRan;
-    private JsonObject? _updateInfo;
-    private string? _updatePath;
-    private CancellationTokenSource? _updateCts;
 
     private bool DevMode => !string.IsNullOrEmpty(_devScript);
 
     public MainWindow()
     {
         InitializeComponent();
-        _settings.Load();
+        _app = new AppController(this, DevMode);
         RestorePlacement();
         SourceInitialized += (_, _) => ApplyDarkTitleBar();
         Loaded += async (_, _) => await InitWebViewAsync();
         Closing += OnClosing;
-        Task.Run(() => _thumbs.Trim());
     }
 
     // ------------------------------------------------------------------ WebView
@@ -70,7 +61,7 @@ public partial class MainWindow : Window
             s.IsPasswordAutosaveEnabled = false;
             s.IsGeneralAutofillEnabled = false;
 
-            _router = new RequestRouter(() => _connection, _thumbs, CurrentKomf);
+            _router = new RequestRouter(_app!.Proxy);
             _router.Attach(_core, env);
 
             _core.WebMessageReceived += OnWebMessage;
@@ -150,31 +141,14 @@ public partial class MainWindow : Window
         var args = msg?["args"] as JsonObject ?? new JsonObject();
         try
         {
-            var result = await HandleAsync(method, args);
-            Reply(new JsonObject { ["id"] = id, ["ok"] = true, ["result"] = result });
+            var result = await _app!.HandleAsync(method, args);
+            Post(AppController.Reply(id, result));
         }
         catch (Exception ex)
         {
-            if (ex is not ConnectException) Log.Error("Errore nel metodo " + method, ex);
-            Reply(new JsonObject
-            {
-                ["id"] = id,
-                ["ok"] = false,
-                ["error"] = ex.Message,
-                ["code"] = ex is NeedPasswordException ? "need_password" : null,
-            });
+            if (ex is not ConnectException and not NeedPasswordException) Log.Error("Errore nel metodo " + method, ex);
+            Post(AppController.ReplyError(id, ex));
         }
-    }
-
-    private void Reply(JsonObject payload) => Post(payload.ToJsonString());
-
-    private void PostEvent(string name, object data)
-    {
-        Dispatcher.InvokeAsync(() =>
-        {
-            var node = JsonSerializer.SerializeToNode(data, SettingsStore.JsonOptions);
-            Post(new JsonObject { ["event"] = name, ["data"] = node }.ToJsonString());
-        });
     }
 
     private void Post(string json)
@@ -189,8 +163,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private sealed class NeedPasswordException(string message) : Exception(message);
-
     [Flags]
     private enum ExecutionState : uint
     {
@@ -202,352 +174,69 @@ public partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern ExecutionState SetThreadExecutionState(ExecutionState flags);
 
-    private async Task<JsonNode?> HandleAsync(string method, JsonObject a)
+    // ------------------------------------------------------------------ IHostPlatform
+
+    string IHostPlatform.Version => Version;
+
+    bool IHostPlatform.IsFullscreen => _fullscreen;
+
+    public void PostEvent(string name, object data) => Dispatcher.InvokeAsync(() => Post(AppController.Event(name, data)));
+
+    Task<bool> IHostPlatform.SetFullscreenAsync(bool value) => Dispatcher.InvokeAsync(() =>
     {
-        switch (method)
-        {
-            case "getState":
-                return StateNode();
+        SetFullscreen(value);
+        return _fullscreen;
+    }).Task;
 
-            case "connect":
-                return await ConnectAsync(a);
+    Task IHostPlatform.SetTitleAsync(string title) => Dispatcher.InvokeAsync(() => Title = title).Task;
 
-            case "useProfile":
-            {
-                var profile = _settings.Find(Str(a, "id")) ?? throw new ConnectException("Server non trovato.");
-                var secret = Dpapi.Unprotect(profile.Secret)
-                             ?? throw new NeedPasswordException("Inserisci di nuovo la password per questo server.");
-                await OpenConnectionAsync(profile, secret);
-                return StateNode();
-            }
-
-            case "deleteProfile":
-            {
-                var id = Str(a, "id");
-                _settings.Data.Profiles.RemoveAll(p => p.Id == id);
-                if (_settings.Data.ActiveProfileId == id) Disconnect();
-                _settings.Save();
-                return StateNode();
-            }
-
-            case "logout":
-                Disconnect();
-                _settings.Save();
-                return StateNode();
-
-            case "setKomfUrl":
-            {
-                var profile = _connection?.Profile ?? throw new ConnectException("Non connesso a nessun server.");
-                profile.KomfUrl = KomfClient.NormalizeUrl(Str(a, "url"));
-                _settings.Save();
-                return StateNode();
-            }
-
-            case "saveUi":
-                _settings.Data.Ui = a["ui"]?.DeepClone() as JsonObject;
-                _settings.Save();
-                return null;
-
-            case "setFullscreen":
-            {
-                var value = a["value"] is JsonValue v ? v.GetValue<bool>() : !_fullscreen;
-                SetFullscreen(value);
-                return JsonValue.Create(_fullscreen);
-            }
-
-            case "setTitle":
-            {
-                var t = Str(a, "title");
-                Title = string.IsNullOrWhiteSpace(t) ? "Komga Reader" : t + " — Komga Reader";
-                return null;
-            }
-
-            case "download":
-                return StartDownload(Str(a, "url"), Str(a, "fileName"));
-
-            case "cancelDownload":
-                if (_downloads.TryGetValue(Str(a, "id"), out var cts)) cts.Cancel();
-                return null;
-
-            case "showInFolder":
-            {
-                var path = Str(a, "path");
-                if (File.Exists(path)) Process.Start("explorer.exe", $"/select,\"{path}\"");
-                return null;
-            }
-
-            case "openExternal":
-                OpenExternal(Str(a, "url"));
-                return null;
-
-            case "checkUpdate":
-            {
-                var info = await Task.Run(() => Updater.CheckAsync(Version));
-                _updateInfo = info;
-                if (_updatePath is not null && info["latest"]?.GetValue<string>() is { } latest && !_updatePath.Contains(latest)) _updatePath = null;
-                var result = (JsonObject)info.DeepClone();
-                result["ready"] = _updatePath is not null && File.Exists(_updatePath);
-                return result;
-            }
-
-            case "downloadUpdate":
-            {
-                var info = _updateInfo;
-                if (info?["available"]?.GetValue<bool>() != true) throw new ConnectException("Nessun aggiornamento disponibile.");
-                if (_updateCts is not null) throw new ConnectException("Il download dell'aggiornamento è già in corso.");
-                using var updateCts = _updateCts = new CancellationTokenSource();
-                try
-                {
-                    _updatePath = await Task.Run(() => Updater.DownloadAsync(info,
-                        (received, total) => PostEvent("update-progress", new { received, total }), updateCts.Token));
-                }
-                finally
-                {
-                    _updateCts = null;
-                }
-                return new JsonObject { ["version"] = info["latest"]?.GetValue<string>(), ["path"] = _updatePath };
-            }
-
-            case "cancelUpdate":
-                _updateCts?.Cancel();
-                return null;
-
-            case "installUpdate":
-            {
-                if (_updatePath is null || !File.Exists(_updatePath)) throw new ConnectException("Scarica prima l'aggiornamento.");
-                Updater.Apply(_updatePath);
-                _updatePath = null;
-                // Chiusura normale: la pagina salva l'avanzamento di lettura, poi parte la nuova versione.
-                _ = Dispatcher.BeginInvoke(Close);
-                return null;
-            }
-
-            case "openServer":
-                if (_connection is not null) OpenExternal(_connection.BaseUrl);
-                return null;
-
-            case "cacheInfo":
-                return new JsonObject { ["bytes"] = await Task.Run(_thumbs.SizeBytes) };
-
-            case "clearCache":
-            {
-                var freed = await Task.Run(_thumbs.Clear);
-                if (_core is not null)
-                {
-                    await _core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-                }
-                return new JsonObject { ["bytes"] = freed };
-            }
-
-            case "quit":
-                _allowClose = true;
-                // Chiude dopo aver risposto alla pagina.
-                _ = Dispatcher.BeginInvoke(Close);
-                return null;
-
-            case "devUpdateSource" when DevMode:
-                Updater.DevSource = Str(a, "url");
-                return null;
-
-            case "devCapture" when DevMode:
-            {
-                var path = Str(a, "path");
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                await using var fs = File.Create(path);
-                await _core!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
-                return JsonValue.Create(path);
-            }
-
-            case "setKeepAwake":
-                // Durante la lettura lo schermo non si spegne e il PC non va in sospensione.
-                SetThreadExecutionState(a["value"]?.GetValue<bool>() == true
-                    ? ExecutionState.Continuous | ExecutionState.DisplayRequired | ExecutionState.SystemRequired
-                    : ExecutionState.Continuous);
-                return null;
-
-            case "devLog" when DevMode:
-                Log.Info("[test] " + Str(a, "text"));
-                return null;
-
-            case "devResize" when DevMode:
-                WindowState = WindowState.Normal;
-                Width = a["width"]!.GetValue<double>();
-                Height = a["height"]!.GetValue<double>();
-                return null;
-
-            default:
-                throw new InvalidOperationException("Metodo sconosciuto: " + method);
-        }
-    }
-
-    private static string Str(JsonObject a, string key) => a[key]?.GetValue<string>() ?? "";
-
-    private async Task<JsonNode?> ConnectAsync(JsonObject a)
+    Task<string?> IHostPlatform.ChooseDownloadPathAsync(string fileName) => Dispatcher.InvokeAsync(() =>
     {
-        var existing = _settings.Find(Str(a, "profileId"));
-        var authType = Str(a, "authType") == "apikey" ? "apikey" : "basic";
-        var url = KomgaConnection.NormalizeUrl(Str(a, "url"));
-        var secret = authType == "apikey" ? Str(a, "apiKey") : Str(a, "password");
-        if (string.IsNullOrEmpty(secret) && existing is not null && existing.AuthType == authType)
-        {
-            secret = Dpapi.Unprotect(existing.Secret) ?? "";
-        }
-        if (authType == "basic" && string.IsNullOrWhiteSpace(Str(a, "username")))
-            throw new ConnectException("Inserisci l'email dell'account Komga.");
-        if (string.IsNullOrEmpty(secret))
-            throw new ConnectException(authType == "apikey" ? "Inserisci la API key." : "Inserisci la password.");
-
-        var profile = existing ?? new ServerProfile();
-        var name = Str(a, "name").Trim();
-        profile.Name = name.Length > 0 ? name : new Uri(url).Host;
-        profile.Url = url;
-        profile.AuthType = authType;
-        profile.Username = authType == "basic" ? Str(a, "username").Trim() : null;
-        profile.Insecure = a["insecure"]?.GetValue<bool>() ?? false;
-
-        await OpenConnectionAsync(profile, secret);
-
-        var remember = a["remember"]?.GetValue<bool>() ?? true;
-        profile.Secret = remember ? Dpapi.Protect(secret) : null;
-        if (existing is null) _settings.Data.Profiles.Add(profile);
-        _settings.Save();
-        return StateNode();
-    }
-
-    private async Task OpenConnectionAsync(ServerProfile profile, string secret)
-    {
-        var conn = await KomgaConnection.OpenAsync(profile, secret);
-        var old = _connection;
-        _connection = conn;
-        old?.Dispose();
-        profile.LastUsed = DateTime.UtcNow;
-        _settings.Data.ActiveProfileId = profile.Id;
-        _settings.Save();
-        Log.Info("Connesso a " + conn.BaseUrl);
-    }
-
-    private KomfTarget? CurrentKomf()
-    {
-        var profile = _connection?.Profile;
-        return string.IsNullOrEmpty(profile?.KomfUrl) ? null : new KomfTarget(profile.KomfUrl, profile.Insecure);
-    }
-
-    private void Disconnect()
-    {
-        _connection?.Dispose();
-        _connection = null;
-        _settings.Data.ActiveProfileId = null;
-    }
-
-    private JsonNode StateNode()
-    {
-        var profiles = new JsonArray();
-        foreach (var p in _settings.Data.Profiles.OrderByDescending(p => p.LastUsed ?? DateTime.MinValue))
-        {
-            profiles.Add(new JsonObject
-            {
-                ["id"] = p.Id,
-                ["name"] = p.Name,
-                ["url"] = p.Url,
-                ["authType"] = p.AuthType,
-                ["username"] = p.Username,
-                ["insecure"] = p.Insecure,
-                ["hasSecret"] = !string.IsNullOrEmpty(p.Secret),
-                ["komfUrl"] = p.KomfUrl,
-            });
-        }
-        return new JsonObject
-        {
-            ["version"] = Version,
-            ["profiles"] = profiles,
-            ["activeProfileId"] = _settings.Data.ActiveProfileId,
-            ["connected"] = _connection is not null,
-            ["serverUrl"] = _connection?.BaseUrl,
-            ["komfUrl"] = _connection?.Profile.KomfUrl,
-            ["user"] = _connection?.User?.DeepClone(),
-            ["ui"] = _settings.Data.Ui?.DeepClone(),
-            ["fullscreen"] = _fullscreen,
-            ["dev"] = DevMode,
-        };
-    }
-
-    // ------------------------------------------------------------------ Download
-
-    private JsonNode? StartDownload(string url, string fileName)
-    {
-        var conn = _connection ?? throw new ConnectException("Non connesso a nessun server.");
-        if (!url.StartsWith("/api/", StringComparison.Ordinal)) throw new InvalidOperationException("URL non valido.");
-
-        foreach (var c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = string.IsNullOrWhiteSpace(fileName) ? "download" : fileName,
+            FileName = fileName,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads",
             Title = "Salva file",
         };
         var ext = Path.GetExtension(fileName);
         if (!string.IsNullOrEmpty(ext)) dialog.Filter = $"File {ext.TrimStart('.').ToUpperInvariant()}|*{ext}|Tutti i file|*.*";
-        if (dialog.ShowDialog(this) != true) return null;
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }).Task;
 
-        var id = Guid.NewGuid().ToString("N")[..8];
-        var cts = new CancellationTokenSource();
-        _downloads[id] = cts;
-        var target = dialog.FileName;
-        _ = Task.Run(() => RunDownloadAsync(id, conn, url, target, cts.Token));
-        return new JsonObject { ["id"] = id, ["path"] = target, ["name"] = Path.GetFileName(target) };
-    }
+    void IHostPlatform.OpenExternal(string url) => OpenExternal(url);
 
-    private async Task RunDownloadAsync(string id, KomgaConnection conn, string url, string target, CancellationToken ct)
+    void IHostPlatform.ShowInFolder(string path) => Process.Start("explorer.exe", $"/select,\"{path}\"");
+
+    Task IHostPlatform.ClearWebCacheAsync() => Dispatcher.InvokeAsync(async () =>
     {
-        var tmp = target + ".part";
-        try
-        {
-            using var req = conn.CreateRequest(HttpMethod.Get, url);
-            using var resp = await conn.Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-            var total = resp.Content.Headers.ContentLength;
-            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var dst = File.Create(tmp))
-            {
-                var buffer = new byte[256 * 1024];
-                long received = 0;
-                var sw = Stopwatch.StartNew();
-                int n;
-                while ((n = await src.ReadAsync(buffer, ct)) > 0)
-                {
-                    await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                    received += n;
-                    if (sw.ElapsedMilliseconds > 250)
-                    {
-                        sw.Restart();
-                        PostEvent("download-progress", new { id, received, total });
-                    }
-                }
-            }
-            File.Move(tmp, target, overwrite: true);
-            PostEvent("download-done", new { id, path = target });
-        }
-        catch (OperationCanceledException)
-        {
-            TryDelete(tmp);
-            PostEvent("download-error", new { id, cancelled = true, message = "Download annullato" });
-        }
-        catch (Exception ex)
-        {
-            TryDelete(tmp);
-            Log.Error("Download fallito", ex);
-            PostEvent("download-error", new { id, cancelled = false, message = ex.Message });
-        }
-        finally
-        {
-            _downloads.TryRemove(id, out _);
-        }
-    }
+        if (_core is not null) await _core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+    }).Task.Unwrap();
 
-    private static void TryDelete(string path)
+    // Durante la lettura lo schermo non si spegne e il PC non va in sospensione.
+    void IHostPlatform.SetKeepAwake(bool on) => Dispatcher.InvokeAsync(() => SetThreadExecutionState(on
+        ? ExecutionState.Continuous | ExecutionState.DisplayRequired | ExecutionState.SystemRequired
+        : ExecutionState.Continuous));
+
+    void IHostPlatform.RequestClose() => Dispatcher.BeginInvoke(Close);
+
+    void IHostPlatform.Quit() => Dispatcher.BeginInvoke(() =>
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* ignorato */ }
-    }
+        _allowClose = true;
+        Close();
+    });
+
+    Task IHostPlatform.CaptureAsync(string path) => Dispatcher.InvokeAsync(async () =>
+    {
+        await using var fs = File.Create(path);
+        await _core!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+    }).Task.Unwrap();
+
+    Task IHostPlatform.ResizeAsync(double width, double height) => Dispatcher.InvokeAsync(() =>
+    {
+        WindowState = WindowState.Normal;
+        Width = width;
+        Height = height;
+    }).Task;
 
     // ------------------------------------------------------------------ Finestra
 
@@ -594,14 +283,12 @@ public partial class MainWindow : Window
             return;
         }
         SavePlacement();
-        foreach (var cts in _downloads.Values) cts.Cancel();
-        _updateCts?.Cancel();
-        _connection?.Dispose();
+        _app?.Shutdown();
     }
 
     private void RestorePlacement()
     {
-        var p = _settings.Data.Window;
+        var p = _app!.Settings.Data.Window;
         if (p is null || p.Width < 400 || p.Height < 300) return;
         var vs = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
             SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
@@ -619,7 +306,7 @@ public partial class MainWindow : Window
         if (_fullscreen) SetFullscreen(false);
         var b = RestoreBounds;
         if (b.IsEmpty) return;
-        _settings.Data.Window = new WindowPlacement
+        _app!.Settings.Data.Window = new WindowPlacement
         {
             Left = b.Left,
             Top = b.Top,
@@ -627,7 +314,7 @@ public partial class MainWindow : Window
             Height = b.Height,
             Maximized = WindowState == WindowState.Maximized,
         };
-        _settings.Save();
+        _app.Settings.Save();
     }
 
     private void ApplyDarkTitleBar()

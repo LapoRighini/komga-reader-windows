@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Komga Reader
+GenericName=Lettore di fumetti
+GenericName[en]=Comic reader
+Comment=Leggi fumetti, manga ed ebook dal tuo server Komga
+Comment[en]=Read comics, manga and ebooks from your Komga server
+Exec=komga-reader
+Icon=it.komgareader.KomgaReader
+Terminal=false
+Categories=Graphics;Viewer;Office;
+Keywords=komga;comic;manga;ebook;epub;cbz;fumetti;
+StartupNotify=true
+SingleMainWindow=true
