@@ -32,7 +32,7 @@ import java.util.Locale;
  * è firmato con la stessa chiave dell'app installata.
  */
 final class Updater {
-    static final String REPOSITORY = "LapoRighini/komga-reader-windows";
+    static final String REPOSITORY = "Solaire97/komga-reader-windows";
     private static final String ASSET = "KomgaReader.apk";
     private static final String TAG = MainActivity.TAG;
 

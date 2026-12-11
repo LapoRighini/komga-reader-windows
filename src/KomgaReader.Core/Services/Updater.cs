@@ -16,7 +16,7 @@ namespace KomgaReader.Services;
 /// </summary>
 public static class Updater
 {
-    public const string Repository = "LapoRighini/komga-reader-windows";
+    public const string Repository = "Solaire97/komga-reader-windows";
 
     /// <summary>Solo per i test (comando devUpdateSource): sorgente con lo stesso formato dell'API di GitHub.</summary>
     public static string? DevSource { get; set; }

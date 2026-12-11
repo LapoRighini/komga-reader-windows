@@ -30,7 +30,7 @@ Depends: libc6, libgcc-s1, libstdc++6, libgtk-4-1, libwebkitgtk-6.0-4, libssl3t6
 Recommends: libsecret-tools, pkexec | policykit-1
 Section: graphics
 Priority: optional
-Homepage: https://github.com/LapoRighini/komga-reader-windows
+Homepage: https://github.com/Solaire97/komga-reader-windows
 Description: Lettore per server Komga
  Legge fumetti, manga ed ebook da un server Komga: librerie, serie, raccolte,
  liste di lettura, lettore di immagini ed EPUB, avanzamento sincronizzato,

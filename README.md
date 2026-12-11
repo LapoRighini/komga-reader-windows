@@ -59,7 +59,7 @@ Requests to Komf go through the app, like those to Komga, so there are no CORS p
 
 ### Automatic updates
 
-The app checks this repository's [Releases](https://github.com/LapoRighini/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
+The app checks this repository's [Releases](https://github.com/Solaire97/komga-reader-windows/releases) page at startup (and every 12 hours while it stays open). When a newer version is published:
 
 - a notice appears, and a dot marks «Impostazioni» (Settings) in the sidebar
 - «Novità» (What's new) shows the release notes; «Scarica e installa» (Download and install) downloads the new `KomgaReader.exe`, `KomgaReader.apk` or Linux package

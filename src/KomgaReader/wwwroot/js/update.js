@@ -5,7 +5,7 @@ import { call, on, isNative, platform } from './host.js';
 import { prefs, savePrefs, state } from './state.js';
 import { esc, icon, toast, fmtBytes, fmtDate } from './ui.js';
 
-export const RELEASES_URL = 'https://github.com/LapoRighini/komga-reader-windows/releases';
+export const RELEASES_URL = 'https://github.com/Solaire97/komga-reader-windows/releases';
 // Su Linux solo se l'app è installata dal pacchetto .deb o Arch.
 export const updatesSupported = () => isNative && state.host?.updates !== false;
 

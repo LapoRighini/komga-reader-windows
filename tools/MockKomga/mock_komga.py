@@ -435,7 +435,7 @@ RELEASE_NOTES = """## What's new
 
 - **Test update** served by the mock server
   - Nested detail with `code`
-- Second item, see the [release page](https://github.com/LapoRighini/komga-reader-windows/releases)
+- Second item, see the [release page](https://github.com/Solaire97/komga-reader-windows/releases)
 
 ## Install
 
@@ -460,7 +460,7 @@ def gh_release(host, variant):
                        "browser_download_url": f"http://{host}/gh/download/{name}"})
     tag = RELEASE["tag"]
     return {"tag_name": tag, "name": f"Komga Reader {tag.lstrip('v')}", "body": RELEASE_NOTES, "prerelease": False,
-            "html_url": f"https://github.com/LapoRighini/komga-reader-windows/releases/tag/{tag}",
+            "html_url": f"https://github.com/Solaire97/komga-reader-windows/releases/tag/{tag}",
             "published_at": iso(NOW), "assets": assets}
 
 
