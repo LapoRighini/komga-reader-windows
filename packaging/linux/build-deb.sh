@@ -7,6 +7,8 @@ SRC=$1
 VERSION=$2
 OUT=$3
 ROOT=$(mktemp -d)
+# mktemp crea la cartella con permessi 700: nel pacchetto diventerebbe la radice "/" (illeggibile agli utenti).
+chmod 755 "$ROOT"
 trap 'rm -rf "$ROOT"' EXIT
 
 install -d "$ROOT/DEBIAN" "$ROOT/usr/lib/komga-reader" "$ROOT/usr/bin" \
